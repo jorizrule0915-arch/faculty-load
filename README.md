@@ -87,5 +87,4 @@ templates/    base layout (matte green, light/dark) and pages
 
 Run the tests with `python manage.py test scheduling`.
 
-The ESP32/fingerprint files at the project root belong to the retired attendance feature and are not used.
-The old system is preserved in `db_legacy.sqlite3` and the backup archive made before the rebuild.
+The previous system is preserved in `db_legacy.sqlite3` and the backup archive made before the rebuild.

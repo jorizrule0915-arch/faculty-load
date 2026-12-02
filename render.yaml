@@ -1,0 +1,16 @@
+# Render Blueprint: New → Blueprint → pick this repo.
+# The database is external (Neon, free, does not expire); paste its URL when Render asks for DATABASE_URL.
+services:
+  - type: web
+    name: faculty-load
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: PRODUCTION
+        value: "true"
