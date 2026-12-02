@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ s.code }} · Class Program{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Class Program · {{ s.code }}</h1>
+    <p>{{ s.program.code }} · Year {{ s.year_level }} · Section {{ s.letter }} · Adviser: {{ s.adviser.full_name|default:"not set" }} · {{ cur_term.form_label }}</p>
+  </div>
+  <div class="actions">
+    <form method="get" action="" onsubmit="location.href=this.sec.value;return false">
+      <select name="sec" class="input input-sm" style="width:auto" onchange="location.href=this.value">
+        {% for x in sections %}<option value="{% url 'class_program' x.pk %}" {% if x.pk == s.pk %}selected{% endif %}>{{ x.code }}</option>{% endfor %}
+      </select>
+    </form>
+    <a class="btn btn-sm" href="{% url 'schedule' %}?view=section&id={{ s.pk }}">Edit in scheduler</a>
+    {% url 'export_one' 'section' s.pk as export_url %}{% include "app/_export_buttons.html" %}
+  </div>
+</div>
+<div class="split">
+  <div class="card"><div class="card-body" style="padding:8px">{% include "app/_grid.html" %}</div></div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Courses</h2><span class="muted num">{{ total_units|floatformat:"-1" }} units</span></div>
+      <ul class="list">
+        {% for c in courses %}<li><span><b>{{ c.code }}</b> – {{ c.title }}</span><span class="num muted">{{ c.units|floatformat:"-1" }}</span></li>{% endfor %}
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Classes &amp; instructors</h2></div>
+      <ul class="list">
+        {% for o in offerings %}
+          <li>
+            <span><b>{{ o.course.code }}</b> {% if o.group %}<span class="badge">group {{ o.group }}</span>{% endif %}
+              {% if o.is_combined_child %}<span class="badge badge-blue">with {{ o.combined_into.section_label }}</span>{% endif %}
+              <br><span class="faint">{{ o.instructor.full_name|default:"No instructor" }} · {{ o.get_category_display }}</span></span>
+            <span class="num muted">{{ o.hours|floatformat:"-1" }} h</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

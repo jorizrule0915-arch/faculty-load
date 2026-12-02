@@ -1,0 +1,40 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · SNSU Faculty Loading</title>
+  <link rel="icon" href="{% static 'img/snsu-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script>document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');</script>
+</head>
+<body>
+<div class="auth">
+  <section class="auth-art">
+    <div>
+      <img src="{% static 'img/snsu-logo.png' %}" alt="SNSU seal">
+      <h2>Faculty Loading &amp;<br>Class Scheduling</h2>
+      <p>One schedule, three official forms — always in agreement.</p>
+      <ul>
+        <li>Assign loads and see each instructor's hours update live</li>
+        <li>Auto-schedule rooms and times with zero conflicts</li>
+        <li>Print Faculty Load, Class Program and Room Utilization in Excel or PDF</li>
+      </ul>
+    </div>
+    <small style="color:#a9c7b5">Surigao del Norte State University · For Program Chairs and Deans</small>
+  </section>
+  <section class="auth-form">
+    <form method="post">{% csrf_token %}
+      <div>
+        <h1>Sign in</h1>
+        <p class="muted" style="margin:6px 0 0">Use your program chair or dean account.</p>
+      </div>
+      {% if form.errors %}<div class="alert alert-error">Incorrect username or password.</div>{% endif %}
+      <label class="field"><span>Username</span><input class="input" name="username" autofocus required autocomplete="username"></label>
+      <label class="field"><span>Password</span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary" style="height:40px;justify-content:center">Sign in</button>
+    </form>
+  </section>
+</div>
+</body>
+</html>

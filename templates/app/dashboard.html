@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div class="row" style="gap:14px">
+    {% include "app/_college_logo.html" with college=cur_program.college size=48 %}
+    <div>
+      <h1>{{ cur_program.name }}</h1>
+      <p>{{ cur_term.form_label }} ·
+        {% if schedule.is_final %}<span class="badge badge-green">Final</span>{% else %}<span class="badge badge-amber">Draft</span>{% endif %}</p>
+    </div>
+  </div>
+  <div class="actions">
+    {% if can_manage %}
+    <form method="post" action="{% url 'finalize' %}" data-tour="finalize">{% csrf_token %}
+      {% if schedule.is_final %}<button class="btn">Reopen for editing</button>
+      {% else %}<button class="btn" {% if conflict_count %}disabled title="Resolve conflicts first"{% endif %}>Finalize</button>{% endif %}
+    </form>
+    {% endif %}
+    <a class="btn btn-primary" href="{% url 'schedule' %}">Open scheduler</a>
+  </div>
+</div>
+
+{% if report %}
+<div class="card reuse-report{% if not report.issues %} ok{% endif %}" style="margin-bottom:16px">
+  <div class="card-head">
+    <h2>{% if report.issues %}Carried over from {{ report.source }}: {{ report.issues|length }} thing{{ report.issues|length|pluralize }} changed{% else %}Carried over from {{ report.source }}: nothing changed{% endif %}</h2>
+    <form method="post" action="{% url 'term_setup' %}">{% csrf_token %}<button class="btn btn-sm btn-ghost" name="action" value="dismiss">{% if report.issues %}Hide{% else %}OK{% endif %}</button></form>
+  </div>
+  <div class="card-body">
+    <p class="muted" style="margin:0 0 {% if report.issues %}10px{% else %}0{% endif %}">
+      Copied {{ report.copied.sections }} section{{ report.copied.sections|pluralize }}, {{ report.copied.classes }} classes and {{ report.copied.meetings }} time slots with their rooms and instructors.
+      {% if not report.issues %}Everything is as it was. Review it and finalize when ready.{% endif %}</p>
+    {% if report.issues %}
+    <ul class="list" style="margin:0 -16px -16px">
+      {% for i in report.issues %}<li><span style="flex:1">{{ i.text }}</span>{% if i.link %}<a class="btn btn-sm" href="{% url i.link %}">{% if i.link == 'issues' %}See how to fix{% else %}Open{% endif %}</a>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="grid-4">
+  <a class="card stat link" href="{% url 'section_list' %}"><div class="label">Classes</div><div class="value">{{ progress.total }}</div><div class="sub">{{ n_sections }} section{{ n_sections|pluralize }}</div></a>
+  <a class="card stat link" href="{% url 'loading' %}{% if progress.unassigned %}?unassigned=1{% endif %}"><div class="label">With instructor</div><div class="value">{{ progress.assigned }}<small>/{{ progress.total }}</small></div></a>
+  <a class="card stat link" href="{% url 'schedule' %}"><div class="label">Scheduled</div><div class="value">{{ progress.scheduled }}<small>/{{ progress.total }}</small></div></a>
+  <a class="card stat link" href="{% url 'issues' %}"><div class="label">Conflicts</div><div class="value" {% if conflict_count %}style="color:var(--danger)"{% endif %}>{{ conflict_count }}</div></a>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div class="card-head"><h2>Faculty load</h2><a href="{% url 'loading' %}" class="btn btn-sm btn-ghost">Assign loads</a></div>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Instructor</th><th>Rank</th><th class="r">Regular hrs</th><th style="width:30%">Regular vs. teaching load</th><th class="r">Lab hrs</th><th class="r">Total hrs</th><th class="r">Preps</th></tr></thead>
+    <tbody>
+    {% for f in faculty %}{% with s=summary|get_item:f.pk %}
+      <tr>
+        <td><a href="{% url 'faculty_load' f.pk %}">{{ f.full_name }}</a>{% if f.home_program_id != cur_program.pk %} <span class="badge">{{ f.home_program.code }}</span>{% endif %}</td>
+        <td class="muted">{{ f.academic_rank|default:"—" }}</td>
+        <td class="r num">{{ s.regular|floatformat:"-1" }}</td>
+        <td><div class="row"><div class="bar{% if s.over %} over{% endif %}" style="flex:1"><i style="width:{{ s.pct }}%"></i></div><span class="faint num">{{ s.cap|floatformat:"-1" }}</span></div></td>
+        <td class="r num">{{ s.lab|floatformat:"-1" }}</td>
+        <td class="r num">{{ s.hours|floatformat:"-1" }}</td>
+        <td class="r num">{{ s.preps }}</td>
+      </tr>
+    {% endwith %}{% empty %}
+      <tr><td colspan="7" class="empty">No faculty yet. <a href="{% url 'faculty_list' %}">Add faculty</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% if welcome %}
+<dialog class="modal welcome" id="welcomeModal">
+  <form method="post" action="{% url 'term_setup' %}">{% csrf_token %}
+    <div class="welcome-hero">
+      {% include "app/_college_logo.html" with college=cur_program.college size=64 %}
+      <div>
+        <div class="welcome-kicker">Welcome to</div>
+        <h2>{{ cur_term.form_label }}</h2>
+      </div>
+    </div>
+    {% if welcome.sources %}
+    <div class="modal-body">
+      <p style="margin:0">{{ cur_program.code }} has nothing scheduled for this term yet. You don't have to start over: <b>last year's {{ cur_term.get_semester_display }}</b> can be carried over as it was.</p>
+      {% if welcome.sources|length > 1 %}
+      <label class="field"><span>Reuse the schedule of</span>
+        <select name="source" class="input" id="reuseSource">
+          {% for w in welcome.sources %}<option value="{{ w.term.pk }}">{{ w.term }}</option>{% endfor %}
+        </select></label>
+      {% else %}<input type="hidden" name="source" value="{{ welcome.sources.0.term.pk }}">{% endif %}
+      {% for w in welcome.sources %}
+      <fieldset class="reuse-src" data-src="{{ w.term.pk }}" {% if not forloop.first %}disabled hidden{% endif %}>
+        <div class="reuse-stats">
+          <div><b>{{ w.sections|length }}</b><span>sections</span></div>
+          <div><b>{{ w.classes }}</b><span>classes</span></div>
+          <div><b>{{ w.meetings }}</b><span>time slots</span></div>
+          <div><b>{{ w.instructors }}</b><span>instructors</span></div>
+        </div>
+        <div class="field"><span>Sections opening this year</span>
+          <div class="reuse-sections">
+            {% for sec in w.sections %}<label><input type="checkbox" class="checkbox" name="sections" value="{{ sec.pk }}" checked> {{ sec.code }}</label>{% endfor %}
+          </div>
+          <div class="help">Untick a section that won't open. You can add new sections afterwards.</div>
+        </div>
+      </fieldset>
+      {% endfor %}
+      <div class="welcome-q">
+        <b>Has anything changed since then?</b>
+        <p>Don't worry if you're not sure. Sections, faculty loading, the timetable and rooms are copied exactly. Then the system checks for changes: an instructor who left, a closed room, a new course in the curriculum, or a slot another program already took. It lists only those for you to fix. If nothing changed, you're done.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" name="action" value="fresh" formnovalidate>Start from scratch</button>
+      <button class="btn btn-primary" name="action" value="reuse">Reuse last year's schedule</button>
+    </div>
+    {% else %}
+    <div class="modal-body">
+      <p style="margin:0">There is no earlier {{ cur_term.get_semester_display }} schedule for {{ cur_program.code }} to reuse, so this one starts fresh: add your sections, assign instructors, then auto-schedule.</p>
+      <p class="muted" style="margin:0">Next year, the {{ cur_term.get_semester_display }} you build now can be carried over in one click.</p>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary" name="action" value="fresh">Let's start</button></div>
+    {% endif %}
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if welcome %}
+<script>
+  (function () {
+    var d = document.getElementById('welcomeModal');
+    d.showModal();
+    var sel = document.getElementById('reuseSource');
+    if (sel) sel.addEventListener('change', function () {
+      d.querySelectorAll('.reuse-src').forEach(function (f) {
+        var on = f.dataset.src === sel.value; f.disabled = !on; f.hidden = !on;
+      });
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

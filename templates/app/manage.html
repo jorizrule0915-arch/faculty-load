@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Programs &amp; Accounts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Programs &amp; Accounts</h1>
+    <p>Add a program for any college, then give it one Program Chair. Deans see every program in their college (view only).</p></div>
+  <div class="actions"><a class="btn btn-ghost" href="{% url 'admin:index' %}">Advanced (Django admin)</a></div>
+</div>
+
+<div class="card" style="margin-bottom:16px" data-tour="manage-steps">
+  <div class="card-body">
+    <h3 style="margin-bottom:6px">Adding a new program takes 3 steps</h3>
+    <ol class="steps-inline">
+      <li><b>Add the program</b> below (e.g. BSIT under CCIS).</li>
+      <li><b>Create its chair account</b> — the form fills in the program for you.</li>
+      <li><b>Send the chair the username and password.</b> On first sign-in they get the guided tour and upload their curriculum and faculty from Excel.</li>
+    </ol>
+  </div>
+</div>
+
+<div class="split">
+  <div class="stack">
+    {% for c in colleges %}
+    <div class="card">
+      <div class="card-head"><h2>{{ c.code }} <span class="muted" style="font-weight:400">{{ c.name }}</span></h2>
+        <span class="muted">Dean: {% if c.dean %}{{ c.dean.display_name }}{% else %}<a href="?dean_for={{ c.pk }}#accounts">add a dean</a>{% endif %}</span></div>
+      {% if not c.programs.all %}
+      <div class="card-body row-between"><span class="muted">No programs yet.</span>
+        <a class="btn btn-sm" href="?college={{ c.pk }}#add-program">Add a program to {{ c.code }}</a></div>
+      {% else %}
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Program</th><th>Chair</th><th class="r">Courses</th><th class="r">Faculty</th><th></th></tr></thead>
+        <tbody>
+        {% for p in c.programs.all %}
+          <tr>
+            <td><b>{{ p.code }}</b> <span class="muted">{{ p.name }}</span><div class="faint">Sections: {{ p.prefix }}1A, {{ p.prefix }}2B…</div></td>
+            <td>{% with ch=p.chair %}{% if ch %}{{ ch.display_name }}{% else %}<a href="?chair_for={{ p.pk }}#accounts" class="badge badge-amber">Add chair</a>{% endif %}{% endwith %}</td>
+            <td class="r num">{{ p.n_courses }}</td>
+            <td class="r num">{{ p.n_faculty }}</td>
+            <td class="r"><a class="btn btn-sm btn-ghost" href="{% url 'program_edit' p.pk %}">Edit</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <div class="card" id="accounts">
+      <div class="card-head"><h2>Accounts</h2><span class="muted">{{ users|length }}</span></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Program / college</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        {% for u in users %}
+          <tr>
+            <td><b>{{ u.display_name }}</b>{% if u.signatory_name %}<div class="faint">{{ u.signatory_name }}</div>{% endif %}</td>
+            <td class="muted">{{ u.username }}</td>
+            <td>{{ u.get_role_display }}</td>
+            <td>{% if u.program %}{{ u.program.code }} · {{ u.program.college.code }}{% elif u.college %}{{ u.college.code }}{% else %}—{% endif %}</td>
+            <td>{% if u.is_active %}<span class="badge badge-green">Active</span>{% else %}<span class="badge">Disabled</span>{% endif %}
+              {% if not u.tutorial_seen %}<span class="badge badge-blue" title="Will see the guided tour on next sign-in">New</span>{% endif %}</td>
+            <td class="r" style="white-space:nowrap">
+              <a class="btn btn-sm btn-ghost" href="{% url 'account_edit' u.pk %}">Edit</a>
+              {% if u.tutorial_seen %}<form method="post" action="{% url 'account_edit' u.pk %}" style="display:inline">{% csrf_token %}
+                <button class="btn btn-sm btn-ghost" name="action" value="tour" title="Show the guided tour again on their next page load">Replay tour</button></form>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card" data-tour="manage-program" id="add-program">
+      <div class="card-head"><h2>1 · Add program</h2></div>
+      <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+        <input type="hidden" name="action" value="program">
+        {{ program_form.non_field_errors }}
+        {% for field in program_form %}
+          <label class="field"><span>{{ field.label }}</span>{{ field }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>
+        {% endfor %}
+        <button class="btn btn-primary">Add program</button>
+      </form>
+    </div>
+
+    <div class="card" data-tour="manage-account">
+      <div class="card-head"><h2>2 · Create account</h2></div>
+      <form method="post" class="card-body" style="display:grid;gap:10px" id="accountForm" autocomplete="off">{% csrf_token %}
+        <input type="hidden" name="action" value="account">
+        {{ account_form.non_field_errors }}
+        {% for field in account_form %}
+          <label class="field" data-field="{{ field.name }}">
+            {% if field.name == 'is_active' %}<span class="row">{{ field }} {{ field.label }}</span>{% else %}<span>{{ field.label }}</span>{{ field }}{% endif %}
+            {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>
+        {% endfor %}
+        <button class="btn btn-primary">Create account</button>
+      </form>
+    </div>
+
+    <details class="card disclosure">
+      <summary class="card-head" style="cursor:pointer"><h2>Add a college</h2><span class="muted">rarely needed</span></summary>
+      <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+        <input type="hidden" name="action" value="college">
+        {% for field in college_form %}
+          <label class="field"><span>{{ field.label }}</span>{{ field }}{{ field.errors }}</label>
+        {% endfor %}
+        <button class="btn">Add college</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Show "Program" for chairs and "College" for deans only.
+  (function () {
+    var form = document.getElementById('accountForm');
+    if (!form) return;
+    var role = form.querySelector('[name="a-role"]');
+    function sync() {
+      var r = role.value;
+      form.querySelector('[data-field="program"]').style.display = r === 'chair' ? '' : 'none';
+      form.querySelector('[data-field="college"]').style.display = r === 'dean' ? '' : 'none';
+    }
+    role.addEventListener('change', sync); sync();
+  })();
+</script>
+{% endblock %}

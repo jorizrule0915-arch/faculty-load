@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Sections{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Sections</h1><p>{{ cur_program.code }} sections for {{ cur_term.form_label }}. Each section has a Class Program.</p></div>
+  <div class="actions">
+    <a class="btn" href="{% url 'export_all' 'section' %}?fmt=xlsx">All class programs · Excel</a>
+    <a class="btn" href="{% url 'export_all' 'section' %}?fmt=pdf">PDF</a>
+  </div>
+</div>
+<div class="split">
+  <div class="card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Section</th><th>Adviser</th><th class="r">Size</th><th class="r">Classes</th><th>Instructors</th><th>Scheduled</th><th></th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><a href="{% url 'class_program' row.s.pk %}"><b>{{ row.s.code }}</b></a><div class="faint">Year {{ row.s.year_level }}</div></td>
+          <td>{{ row.s.adviser.full_name|default:"—" }}</td>
+          <td class="r num">{{ row.s.size|default:"—" }}</td>
+          <td class="r num">{{ row.count }}</td>
+          <td>{% if row.assigned == row.count %}<span class="badge badge-green">{{ row.assigned }}/{{ row.count }}</span>{% else %}<span class="badge badge-amber">{{ row.assigned }}/{{ row.count }}</span>{% endif %}</td>
+          <td>{% if row.scheduled == row.count %}<span class="badge badge-green">{{ row.scheduled }}/{{ row.count }}</span>{% else %}<span class="badge badge-amber">{{ row.scheduled }}/{{ row.count }}</span>{% endif %}</td>
+          <td class="r">
+            <div class="actions" style="justify-content:flex-end">
+              <a class="btn btn-sm" href="{% url 'class_program' row.s.pk %}">Class program</a>
+              {% if can_edit %}
+              <details class="disclosure" style="position:relative">
+                <summary class="btn btn-sm btn-ghost">More</summary>
+                <div class="card" style="position:absolute;right:0;top:32px;width:280px;z-index:10;text-align:left">
+                  <form method="post" action="{% url 'section_action' row.s.pk %}" class="card-body" style="display:grid;gap:8px">{% csrf_token %}
+                    <input type="hidden" name="action" value="update">
+                    <input type="hidden" name="year_level" value="{{ row.s.year_level }}"><input type="hidden" name="letter" value="{{ row.s.letter }}">
+                    <label class="field"><span>Adviser</span><select name="adviser" class="input input-sm"><option value="">—</option>{% for f in form.fields.adviser.queryset %}<option value="{{ f.pk }}" {% if f.pk == row.s.adviser_id %}selected{% endif %}>{{ f.full_name }}</option>{% endfor %}</select></label>
+                    <label class="field"><span>Students</span><input type="number" name="size" min="0" class="input input-sm" value="{{ row.s.size|default:'' }}"></label>
+                    <button class="btn btn-sm btn-primary">Save</button>
+                  </form>
+                  <form method="post" action="{% url 'section_action' row.s.pk %}" class="card-body" style="display:grid;gap:8px;border-top:1px solid var(--border)">{% csrf_token %}
+                    <button name="action" value="generate" class="btn btn-sm">Add missing curriculum classes</button>
+                    <label class="row"><input type="checkbox" name="confirm" value="1" class="checkbox"> confirm delete</label>
+                    <button name="action" value="delete" class="btn btn-sm btn-danger">Delete section</button>
+                  </form>
+                </div>
+              </details>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% empty %}<tr><td colspan="7" class="empty">No sections for this term yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% if form %}
+  <div class="card">
+    <div class="card-head"><h2>Add section</h2></div>
+    <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="grid-2" style="gap:10px">
+        <label class="field"><span>Year level</span>{{ form.year_level }}</label>
+        <label class="field"><span>Section letter</span>{{ form.letter }}</label>
+      </div>
+      <label class="field"><span>Adviser</span>{{ form.adviser }}</label>
+      <label class="field"><span>Number of students</span>{{ form.size }}</label>
+      <button class="btn btn-primary">Add section</button>
+      <p class="help">The section's classes are created automatically from the curriculum for {{ cur_term.get_semester_display }}, including lab groups.</p>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

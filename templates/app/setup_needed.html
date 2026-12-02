@@ -1,0 +1,31 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Setup · SNSU Faculty Loading</title>
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+<script>document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');</script></head>
+<body>
+<div style="max-width:560px;margin:10vh auto;padding:0 16px">
+  <div class="card"><div class="card-body" style="display:grid;gap:14px">
+    <h1>Almost ready</h1>
+    {% if not has_program %}
+      {% if user.is_system_admin %}
+      <p>No programs exist yet. Add the first program and its chair:</p>
+      <a class="btn btn-primary" href="{% url 'manage' %}">Open Programs &amp; Accounts</a>
+      {% else %}
+      <p>Your account is not linked to a program{% if user.is_dean %} or college{% endif %} yet. Ask the system administrator to set it in <b>Programs &amp; Accounts</b>.</p>
+      {% endif %}
+    {% endif %}
+    {% if not has_term %}
+      <p>No academic term exists yet. Add the first one:</p>
+      {% if not user.is_dean %}
+      <form method="post" action="{% url 'term_create' %}" style="display:grid;gap:10px">{% csrf_token %}
+        <label class="field"><span>School year</span>{{ form.school_year }}</label>
+        <label class="field"><span>Semester</span>{{ form.semester }}</label>
+        <input type="hidden" name="is_current" value="on">
+        <button class="btn btn-primary">Create term</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-sm">Sign out</button></form>
+  </div></div>
+</div>
+</body></html>

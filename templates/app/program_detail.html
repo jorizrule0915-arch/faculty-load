@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ p.code }}{% endblock %}
+{% block content %}
+{% if not user.is_chair %}<nav class="crumbs">{% if user.is_system_admin %}<a href="{% url 'dashboard' %}">Colleges</a><span>›</span><a href="{% url 'college_detail' p.college.code %}">{{ p.college.code }}</a>{% else %}<a href="{% url 'dashboard' %}">{{ p.college.code }}</a>{% endif %}<span>›</span><b>{{ p.code }}</b></nav>{% endif %}
+<div class="page-head">
+  <div>
+    <h1>{{ p.name }}</h1>
+    <p>{{ p.code }} · {{ p.college.name }} · {{ cur_term.form_label }}
+      {% if card.final %}<span class="badge badge-green">Final</span>{% elif card.started %}<span class="badge badge-amber">Draft</span>{% else %}<span class="badge">Not started</span>{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can_open %}
+      {% if cur_program.pk == p.pk %}
+        <a class="btn btn-primary" href="{% url 'schedule' %}">Open scheduler</a>
+      {% else %}
+      <form method="post" action="{% url 'switch' %}">{% csrf_token %}
+        <input type="hidden" name="program" value="{{ p.pk }}"><input type="hidden" name="next" value="{% url 'dashboard' %}">
+        <button class="btn btn-primary">Open this program</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% if user.is_system_admin %}<a class="btn" href="{% url 'program_edit' p.pk %}">Edit program</a>{% endif %}
+  </div>
+</div>
+
+<div class="split-wide">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>About</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>College</dt><dd>{{ p.college.code }}</dd>
+          <dt>Program chair</dt><dd>{{ p.chair.printed_name|default:"Not assigned" }}</dd>
+          <dt>Dean</dt><dd>{{ dean.printed_name|default:"Not set" }}</dd>
+          <dt>Section codes</dt><dd>{{ p.prefix }}1A, {{ p.prefix }}2B…</dd>
+          <dt>Rooms in charge</dt><dd>{% for r in rooms %}{{ r.code }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>This term</h2></div>
+      <div class="card-body">
+        <dl class="kv">
+          <dt>Classes</dt><dd class="num">{{ card.total }}</dd>
+          <dt>With instructor</dt><dd class="num">{{ card.assigned }} / {{ card.total }}</dd>
+          <dt>Fully scheduled</dt><dd class="num">{{ card.scheduled }} / {{ card.total }}</dd>
+          <dt>Conflicts</dt><dd class="num" style="color:{% if conflicts %}var(--danger){% else %}var(--ok){% endif %}">{{ conflicts }}</dd>
+        </dl>
+        <div class="bar" style="margin-top:12px"><i style="width:{{ card.pct }}%"></i></div>
+        <div class="faint" style="font-size:12px;margin-top:4px">{{ card.pct }}% scheduled</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="tabs" role="tablist">
+        <a href="#curriculum" data-tab="curriculum" class="active">Curriculum <span class="faint">{{ n_courses }}</span></a>
+        <a href="#sections" data-tab="sections">Sections <span class="faint">{{ sections|length }}</span></a>
+        <a href="#faculty" data-tab="faculty">Faculty <span class="faint">{{ faculty_rows|length }}</span></a>
+      </div>
+    </div>
+
+    <div data-panel="curriculum">
+      {% for g in curriculum %}
+        <div class="group-head"><b>Year {{ g.year }} · {{ g.sem }}</b><span class="faint">{{ g.courses|length }} course{{ g.courses|length|pluralize }} · {{ g.units|floatformat:"-1" }} units</span></div>
+        <div class="table-wrap"><table class="table">
+          <thead><tr><th style="width:120px">Code</th><th>Title</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th></tr></thead>
+          <tbody>{% for c in g.courses %}
+            <tr><td><b>{{ c.code }}</b></td><td>{{ c.title }}{% if not c.is_major %} <span class="badge">minor</span>{% endif %}</td>
+              <td class="c num">{{ c.units|floatformat:"-1" }}</td><td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td><td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td></tr>
+          {% endfor %}</tbody>
+        </table></div>
+      {% empty %}<div class="empty">No curriculum courses yet.</div>{% endfor %}
+    </div>
+
+    <div data-panel="sections" hidden>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Section</th><th class="c">Year</th><th>Adviser</th><th class="c">Students</th><th class="c">Classes</th><th>Instructors</th><th></th></tr></thead>
+        <tbody>{% for s in sections %}
+          <tr><td><b>{{ s.code }}</b></td><td class="c">{{ s.year_level }}</td><td>{{ s.adviser.full_name|default:"—" }}</td>
+            <td class="c num">{{ s.size|default:"—" }}</td><td class="c num">{{ s.n }}</td><td>{{ s.assigned }} / {{ s.n }}</td>
+            <td class="r">{% if can_open %}<a class="btn btn-sm" href="{% url 'class_program' s.pk %}">Class program</a>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="7" class="empty">No sections this term.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+
+    <div data-panel="faculty" hidden>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Name</th><th>Rank</th><th>Type</th><th class="r">Hours</th><th>Regular vs. load</th><th></th></tr></thead>
+        <tbody>{% for row in faculty_rows %}
+          <tr><td><b>{{ row.f.full_name }}</b></td><td class="muted">{{ row.f.academic_rank|default:"—" }}</td>
+            <td><span class="badge">{{ row.f.get_employment_type_display }}</span></td>
+            <td class="r num">{{ row.s.hours|floatformat:"-1" }}</td>
+            <td style="min-width:140px"><div class="row"><div class="bar{% if row.s.over %} over{% endif %}" style="flex:1"><i style="width:{{ row.s.pct }}%"></i></div><span class="faint num">{{ row.s.regular|floatformat:"-1" }}/{{ row.s.cap|floatformat:"-1" }}</span></div></td>
+            <td class="r"><a class="btn btn-sm" href="{% url 'faculty_load' row.f.pk %}">Faculty load</a></td></tr>
+        {% empty %}<tr><td colspan="6" class="empty">No faculty yet.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var tabs = document.querySelectorAll('[data-tab]');
+    function show(name) {
+      tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.tab === name); });
+      document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    }
+    tabs.forEach(function (t) {
+      t.addEventListener('click', function (e) { e.preventDefault(); show(t.dataset.tab); history.replaceState(null, '', '#' + t.dataset.tab); });
+    });
+    var h = location.hash.slice(1);
+    if (h && document.querySelector('[data-panel="' + h + '"]')) show(h);
+  })();
+</script>
+{% endblock %}

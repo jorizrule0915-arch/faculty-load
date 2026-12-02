@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Curriculum{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Curriculum courses</h1><p>{{ cur_program.code }} courses. New sections take their classes from this list.</p></div>
+  <form method="get" class="actions">
+    <select name="year" class="input input-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">All years</option>{% for y in "12345" %}<option value="{{ y }}" {% if year == y %}selected{% endif %}>Year {{ y }}</option>{% endfor %}
+    </select>
+    <select name="sem" class="input input-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">All semesters</option><option value="1st" {% if sem == '1st' %}selected{% endif %}>1st</option><option value="2nd" {% if sem == '2nd' %}selected{% endif %}>2nd</option><option value="summer" {% if sem == 'summer' %}selected{% endif %}>Summer</option>
+    </select>
+  </form>
+</div>
+<div class="split">
+  <div class="card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th></th></tr></thead>
+      <tbody>
+      {% for c in courses %}
+        <tr>
+          <td><b>{{ c.code }}</b>{% if not c.is_major %} <span class="badge">minor</span>{% endif %}</td>
+          <td>{{ c.title }}{% if c.nf_code %} <span class="faint">({{ c.nf_code }})</span>{% endif %}</td>
+          <td class="c">{{ c.year_level }}</td><td class="c">{{ c.semester }}</td>
+          <td class="c num">{{ c.units|floatformat:"-1" }}</td>
+          <td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td>
+          <td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td>
+          <td class="c">{% if c.lab_hours %}{{ c.lab_groups }}{% else %}—{% endif %}</td>
+          <td class="r">{% if can_manage %}<a class="btn btn-sm btn-ghost" href="{% url 'course_edit' c.pk %}">Edit</a>{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="9" class="empty">No courses yet.{% if can_manage %} Start with <b>Upload from Excel</b> on the right — it takes a minute.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% if form %}
+  <div class="stack">
+  {% include "app/_upload_card.html" with kind="courses" noun="courses" %}
+  <div class="card">
+    <div class="card-head"><h2>Add one course</h2></div>
+    <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="grid-2" style="gap:10px">
+        <label class="field"><span>Code</span>{{ form.code }}{{ form.code.errors }}</label>
+        <label class="field"><span>NF code</span>{{ form.nf_code }}</label>
+      </div>
+      <label class="field"><span>Title</span>{{ form.title }}{{ form.title.errors }}</label>
+      <div class="grid-3" style="gap:10px">
+        <label class="field"><span>Year</span>{{ form.year_level }}</label>
+        <label class="field"><span>Semester</span>{{ form.semester }}</label>
+        <label class="field"><span>Curriculum</span>{{ form.curriculum }}</label>
+      </div>
+      <div class="grid-2" style="gap:10px">
+        <label class="field"><span>Lecture units</span>{{ form.lec_units }}</label>
+        <label class="field"><span>Lab units</span>{{ form.lab_units }}</label>
+        <label class="field"><span>Lecture hours</span>{{ form.lec_hours }}</label>
+        <label class="field"><span>Lab hours</span>{{ form.lab_hours }}</label>
+      </div>
+      <p class="help">Leave hours blank to use 1 lecture unit = 1 hour and 1 lab unit = 3 hours.</p>
+      <label class="field"><span>Lab groups per section</span>{{ form.lab_groups }}<div class="help">2 splits each section's lab into groups, e.g. {{ cur_program.prefix }}1A1 and {{ cur_program.prefix }}1A2.</div></label>
+      <label class="row">{{ form.is_major }} Major course</label>
+      <label class="row">{{ form.needs_room }} Needs a room (untick for NSTP / PE printed as TBA)</label>
+      <button class="btn btn-primary">Add course</button>
+    </form>
+  </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

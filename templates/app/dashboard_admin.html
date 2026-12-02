@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Colleges{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Colleges</h1><p>{{ cur_term.form_label }}</p></div>
+  <div class="actions"><a class="btn" href="{% url 'manage' %}">Programs &amp; Accounts</a></div>
+</div>
+<div class="tile-grid" data-tour="colleges">
+  {% for c in colleges %}
+  <a class="card tile" href="{% url 'college_detail' c.college.code %}">
+    {% include "app/_college_logo.html" with college=c.college size=72 %}
+    <div class="tile-title">{{ c.college.code }}</div>
+    <div class="tile-sub">{{ c.college.name }}</div>
+    <div class="tile-foot">{{ c.n_programs }} program{{ c.n_programs|pluralize }}{% if c.n_programs %} · {{ c.final }} final{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

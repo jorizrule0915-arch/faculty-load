@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ c.college.code }}{% endblock %}
+{% block content %}
+{% if user.is_system_admin %}<nav class="crumbs"><a href="{% url 'dashboard' %}">Colleges</a><span>›</span><b>{{ c.college.code }}</b></nav>{% endif %}
+<div class="page-head">
+  <div class="row" style="gap:14px">
+    {% include "app/_college_logo.html" with college=c.college size=56 %}
+    <div>
+      <h1>{{ c.college.name }}</h1>
+      <p>{{ cur_term.form_label }}{% if c.dean %} · Dean: {{ c.dean.display_name }}{% endif %}</p>
+    </div>
+  </div>
+  {% if colleges %}
+  <div class="tabs">
+    {% for o in colleges %}<a href="{% url 'college_detail' o.college.code %}" class="{% if o.college.pk == c.college.pk %}active{% endif %}">{{ o.college.code }}</a>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% if c.programs %}
+<div class="tile-grid program-tiles">
+  {% for x in c.programs %}
+  <a class="card tile left" href="{% url 'program_detail' x.program.pk %}">
+    <div class="row-between" style="width:100%">
+      <span class="tile-title">{{ x.program.code }}</span>
+      {% if x.final %}<span class="badge badge-green">Final</span>{% elif x.started %}<span class="badge badge-amber">Draft</span>{% else %}<span class="badge">Not started</span>{% endif %}
+    </div>
+    <div class="tile-sub">{{ x.program.name }}</div>
+    <div class="tile-foot">
+      {{ x.program.chair.display_name|default:"No chair yet" }}<br>
+      {% if x.started %}{{ x.total }} classes · {{ x.pct }}% scheduled{% else %}No classes this term{% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty">No programs in {{ c.college.code }} yet.{% if user.is_system_admin %} <a href="{% url 'manage' %}">Add one in Programs &amp; Accounts</a>.{% endif %}</div></div>
+{% endif %}
+{% endblock %}

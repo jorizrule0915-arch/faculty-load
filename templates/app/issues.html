@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Issues{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Issues</h1>
+  <p>What still blocks a complete, conflict-free schedule for {{ cur_program.code }}.{% if can_edit %} Every suggestion below was checked first: the instructor, section and room are all free.{% endif %}</p></div></div>
+
+<div class="grid-3">
+  <a class="card stat link" href="#conflicts"><div class="label">Conflicts</div><div class="value" {% if conflicts %}style="color:var(--danger)"{% endif %}>{{ conflicts|length }}</div></a>
+  <a class="card stat link" href="#unassigned"><div class="label">Without instructor</div><div class="value">{{ unassigned|length }}</div></a>
+  <a class="card stat link" href="#unscheduled"><div class="label">Missing hours</div><div class="value">{{ unscheduled|length }}</div></a>
+</div>
+
+{% url 'issues' as here %}
+
+<div class="card issue-card" id="conflicts">
+  <div class="card-head"><h2>Conflicts</h2><span class="badge {% if conflicts %}badge-red{% else %}badge-green{% endif %}">{{ conflicts|length }}</span></div>
+  {% for c in conflicts %}
+  <div class="issue">
+    <div class="issue-text"><span class="dot red"></span>{{ c.text }}</div>
+    {% if can_edit %}
+      {% if c.combine %}
+      <div class="fix">
+        <div class="fix-head"><b>Suggested:</b> same subject, same instructor, same time. These are probably one class.</div>
+        <form method="post" action="{% url 'offering_action' c.combine.child.pk %}" class="fix-opt">{% csrf_token %}
+          <input type="hidden" name="action" value="combine"><input type="hidden" name="parent" value="{{ c.combine.parent.pk }}"><input type="hidden" name="next" value="{{ here }}">
+          <span><b>Combine {{ c.combine.child.own_label }} into {{ c.combine.parent.own_label }}</b><small>One class and one load for {{ c.combine.parent.instructor.block_name }}; {{ c.combine.child.own_label }} attends its schedule.</small></span>
+          <button class="btn btn-sm btn-primary">Combine</button>
+        </form>
+      </div>
+      {% endif %}
+      {% if c.move %}
+      <div class="fix">
+        <div class="fix-head">{% if c.combine %}Or move{% else %}<b>Suggested:</b> move{% endif %} <b>{{ c.move.offering.course.code }} {{ c.move.offering.section_label }}</b> ({{ c.move.day|dayname }} {{ c.move.start|hm }}–{{ c.move.end|hm }}{% if c.move.room %} · {{ c.move.room.code }}{% endif %}) to:</div>
+        {% for s in c.suggestions %}
+        <form method="post" action="{% url 'meeting_save' %}" class="fix-opt">{% csrf_token %}
+          <input type="hidden" name="meeting_id" value="{{ c.move.pk }}"><input type="hidden" name="offering" value="{{ c.move.offering_id }}">
+          <input type="hidden" name="day" value="{{ s.day }}"><input type="hidden" name="start" value="{{ s.start }}"><input type="hidden" name="end" value="{{ s.end }}">
+          <input type="hidden" name="room" value="{{ s.room.pk }}">{% if c.move.locked %}<input type="hidden" name="locked" value="on">{% endif %}
+          <input type="hidden" name="next" value="{{ here }}">
+          <span><b>{{ s.label }}</b><small>{{ s.why }}</small></span>
+          <button class="btn btn-sm">Move here</button>
+        </form>
+        {% empty %}<div class="fix-none">No free slot where both the instructor and the section are free. Try another instructor on <a href="{% url 'loading' %}">Faculty Loading</a>.</div>{% endfor %}
+      </div>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% empty %}<div class="issue muted">No double-bookings.</div>{% endfor %}
+</div>
+
+<div class="card issue-card" id="unassigned">
+  <div class="card-head"><h2>No instructor yet</h2><span class="badge {% if unassigned %}badge-amber{% else %}badge-green{% endif %}">{{ unassigned|length }}</span></div>
+  {% for o in unassigned %}
+  <div class="issue">
+    <div class="issue-text"><span class="dot amber"></span><b>{{ o.course.code }}</b> {{ o.section_label }} <span class="muted">· {{ o.course.title }} · {{ o.hours|floatformat:"-1" }} h · {{ o.get_category_display }}</span></div>
+    {% if can_edit %}
+    <div class="fix">
+      {% if o.teacher_suggestions %}<div class="fix-head"><b>Suggested instructors:</b></div>{% endif %}
+      {% for s in o.teacher_suggestions %}
+      <form method="post" action="{% url 'offering_action' o.pk %}" class="fix-opt">{% csrf_token %}
+        <input type="hidden" name="action" value="assign"><input type="hidden" name="instructor" value="{{ s.faculty.pk }}"><input type="hidden" name="next" value="{{ here }}">
+        <span><b>{{ s.faculty.full_name }}</b><small>{% if s.faculty.home_program_id != cur_program.pk %}{{ s.faculty.home_program.code }} · {% endif %}{{ s.why }}</small></span>
+        <button class="btn btn-sm">Assign</button>
+      </form>
+      {% empty %}<div class="fix-none">Nobody has room left in their regular load{% if o.meetings.all %} and is free at its times{% endif %}. Assign it as <b>Extra Load</b> on <a href="{% url 'loading' %}?unassigned=1">Faculty Loading</a>, or add an instructor.</div>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% empty %}<div class="issue muted">Every class has an instructor.</div>{% endfor %}
+</div>
+
+<div class="card issue-card" id="unscheduled">
+  <div class="card-head"><h2>Not fully scheduled</h2><span class="badge {% if unscheduled %}badge-amber{% else %}badge-green{% endif %}">{{ unscheduled|length }}</span></div>
+  {% for o in unscheduled %}
+  <div class="issue">
+    <div class="issue-text"><span class="dot amber"></span><b>{{ o.course.code }}</b> {{ o.section_label }} <span class="muted">· {{ o.scheduled_minutes|hours }} of {{ o.hours|floatformat:"-1" }} h scheduled · {{ o.instructor.block_name|default:"no instructor" }}</span></div>
+    {% if can_edit and o.next_minutes %}
+    <div class="fix">
+      <div class="fix-head"><b>Suggested</b> for its next {{ o.next_minutes|hours }}-hour {% if o.needs_lab_room %}lab{% else %}class{% endif %}:</div>
+      {% for s in o.slot_suggestions %}
+      <form method="post" action="{% url 'meeting_save' %}" class="fix-opt">{% csrf_token %}
+        <input type="hidden" name="offering" value="{{ o.pk }}"><input type="hidden" name="day" value="{{ s.day }}">
+        <input type="hidden" name="start" value="{{ s.start }}"><input type="hidden" name="end" value="{{ s.end }}">
+        <input type="hidden" name="room" value="{{ s.room.pk }}"><input type="hidden" name="next" value="{{ here }}">
+        <span><b>{{ s.label }}</b><small>{{ s.why }}</small></span>
+        <button class="btn btn-sm">Place here</button>
+      </form>
+      {% empty %}<div class="fix-none">No free {% if o.needs_lab_room %}laboratory{% else %}room{% endif %} at a time when both the instructor and the section are free. Try <b>Auto-schedule</b> on the <a href="{% url 'schedule' %}">Scheduler</a>; it can rearrange unlocked classes to make room.</div>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% empty %}<div class="issue muted">Every class has all its hours.</div>{% endfor %}
+</div>
+
+{% for run in runs|slice:":1" %}{% if run.issues %}
+<div class="card issue-card">
+  <div class="card-head"><h2>Last auto-schedule report</h2><span class="faint">{{ run.created_at|timesince }} ago · {{ run.seconds }} s</span></div>
+  <ul class="list">{% for i in run.issues %}<li><span class="badge {% if i.level == 'error' %}badge-red{% else %}badge-amber{% endif %}">{{ i.level }}</span><span style="flex:1">{{ i.text }}</span></li>{% endfor %}</ul>
+</div>
+{% endif %}{% endfor %}
+{% endblock %}

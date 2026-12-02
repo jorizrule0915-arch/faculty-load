@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Print & Export{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Print &amp; Export</h1><p>The three official forms, generated from one schedule so they always agree. Excel for editing, PDF for printing and signing.</p></div>
+</div>
+<div class="grid-3">
+  <div class="card">
+    <div class="card-head"><div><h2>Faculty Load</h2><span class="faint">FM-SNSU-ACAD-07-2 · one sheet per instructor</span></div></div>
+    <div class="card-body row wrap"><a class="btn btn-primary" href="{% url 'export_all' 'faculty' %}?fmt=xlsx">All · Excel</a><a class="btn" href="{% url 'export_all' 'faculty' %}?fmt=pdf">All · PDF</a></div>
+    <ul class="list" style="max-height:420px;overflow:auto">
+      {% for f in faculty %}<li><a href="{% url 'faculty_load' f.pk %}">{{ f.full_name }}</a><span class="row"><a class="btn btn-sm" href="{% url 'export_one' 'faculty' f.pk %}?fmt=xlsx">xlsx</a><a class="btn btn-sm" href="{% url 'export_one' 'faculty' f.pk %}?fmt=pdf">pdf</a></span></li>{% empty %}<li class="muted">No faculty.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Class Program</h2><span class="faint">FM-SNSU-ACAD-07-1 · one sheet per section</span></div></div>
+    <div class="card-body row wrap"><a class="btn btn-primary" href="{% url 'export_all' 'section' %}?fmt=xlsx">All · Excel</a><a class="btn" href="{% url 'export_all' 'section' %}?fmt=pdf">All · PDF</a></div>
+    <ul class="list" style="max-height:420px;overflow:auto">
+      {% for s in sections %}<li><a href="{% url 'class_program' s.pk %}">{{ s.code }}</a><span class="row"><a class="btn btn-sm" href="{% url 'export_one' 'section' s.pk %}?fmt=xlsx">xlsx</a><a class="btn btn-sm" href="{% url 'export_one' 'section' s.pk %}?fmt=pdf">pdf</a></span></li>{% empty %}<li class="muted">No sections.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Room Utilization</h2><span class="faint">FM-SNSU-ACAD-07-3 · one sheet per room</span></div></div>
+    <div class="card-body row wrap"><a class="btn btn-primary" href="{% url 'export_all' 'room' %}?fmt=xlsx">All · Excel</a><a class="btn" href="{% url 'export_all' 'room' %}?fmt=pdf">All · PDF</a></div>
+    <ul class="list" style="max-height:420px;overflow:auto">
+      {% for r in rooms %}<li><a href="{% url 'room_util' r.pk %}">{{ r.code }}</a><span class="row"><a class="btn btn-sm" href="{% url 'export_one' 'room' r.pk %}?fmt=xlsx">xlsx</a><a class="btn btn-sm" href="{% url 'export_one' 'room' r.pk %}?fmt=pdf">pdf</a></span></li>{% empty %}<li class="muted">No rooms used yet.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+<p class="help" style="margin-top:14px">Room Utilization includes every program using the room, so a shared room's sheet is complete. Signatories come from the program chair, dean and institution settings.</p>
+{% endblock %}

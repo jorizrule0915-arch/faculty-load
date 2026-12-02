@@ -1,0 +1,35 @@
+{# Weekly timetable. Needs: grid; optional: add_enabled (bool) #}
+<div class="tt-wrap">
+<table class="tt">
+  <thead><tr><th>Time</th>{% for d in grid.days %}<th data-day="{{ forloop.counter0 }}">{{ d }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in grid.rows %}
+    <tr class="{% if row.hour %}hour{% endif %}" data-start="{{ row.start }}">
+      <td class="time">{% if row.hour %}{{ row.label }}{% endif %}</td>
+      {% for c in row.cells %}
+        {% if c.cell == 'skip' %}
+        {% elif c.cell %}
+          <td class="cell" rowspan="{{ c.cell.rowspan }}">
+            {% for it in c.cell.items %}
+              {% if it.kind == 'band' %}
+                <div class="blk band">{{ it.lines.0 }}</div>
+              {% else %}
+                <div class="blk c-{{ it.color }}{% if it.kind == 'block' %} block{% endif %}{% if it.foreign %} foreign{% endif %}{% if c.cell.conflict %} conflict{% endif %}{% if it.editable %} clickable{% endif %}"
+                     {% if it.editable %}data-meeting="{{ it.id }}" draggable="true"{% endif %} title="{{ it.time }}{% if it.note %} — {{ it.note }}{% endif %}{% if it.foreign %} ({{ it.program }}){% endif %}">
+                  {% if it.locked %}<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>{% endif %}
+                  <b>{{ it.lines.0 }}</b>
+                  {% for l in it.lines|slice:"1:" %}<span>{{ l }}</span>{% endfor %}
+                  {% if it.foreign and not it.masked %}<span>{{ it.program }}</span>{% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </td>
+        {% else %}
+          <td class="slot{% if add_enabled %} can-add{% endif %}" data-day="{{ c.day }}" data-start="{{ c.start }}"></td>
+        {% endif %}
+      {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>

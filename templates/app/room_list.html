@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Rooms{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Rooms</h1><p>Shared by every program. Rooms in a college's own building are preferred for that college; other programs may use them when free.</p></div>
+  <div class="actions">
+    <a class="btn" href="{% url 'export_all' 'room' %}?fmt=xlsx">Rooms used by {{ cur_program.code }} · Excel</a>
+    <a class="btn" href="{% url 'export_all' 'room' %}?fmt=pdf">PDF</a>
+  </div>
+</div>
+<div class="split">
+  <div class="card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Room</th><th>Building</th><th>Type</th><th class="r">Seats</th><th>In-charge</th><th>Use this term</th><th></th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><a href="{% url 'room_util' row.r.pk %}"><b>{{ row.r.code }}</b></a>{% if not row.r.is_active %} <span class="badge">inactive</span>{% endif %}</td>
+          <td>{{ row.r.building.code|default:"—" }}{% if row.r.building.college %} <span class="faint">· {{ row.r.building.college.code }}</span>{% endif %}</td>
+          <td>{% if row.r.is_lab %}<span class="badge badge-blue">Laboratory</span>{% else %}<span class="badge">Lecture</span>{% endif %}</td>
+          <td class="r num">{{ row.r.capacity|default:"—" }}</td>
+          <td>{{ row.r.in_charge.code|default:"—" }}</td>
+          <td style="min-width:150px"><div class="row"><div class="bar" style="flex:1"><i style="width:{{ row.pct }}%"></i></div><span class="faint num">{{ row.hours|floatformat:"-1" }} h</span></div></td>
+          <td class="r"><a class="btn btn-sm" href="{% url 'room_util' row.r.pk %}">Utilization</a>{% if can_manage %} <a class="btn btn-sm btn-ghost" href="{% url 'room_edit' row.r.pk %}">Edit</a>{% endif %}</td>
+        </tr>
+      {% empty %}<tr><td colspan="7" class="empty">No rooms yet.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% if form %}
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Add room</h2></div>
+      <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+        {% for field in form %}<label class="field"><span>{{ field.label }}</span>{{ field }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>{% endfor %}
+        <button class="btn btn-primary">Add room</button>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Buildings</h2></div>
+      <ul class="list">{% for b in buildings %}<li><span><b>{{ b.code }}</b> {{ b.name }}</span><span class="muted">{{ b.college.code|default:"shared" }}</span></li>{% endfor %}</ul>
+      <form method="post" class="card-body" style="display:grid;gap:8px;border-top:1px solid var(--border)">{% csrf_token %}<input type="hidden" name="action" value="building">
+        <div class="grid-2" style="gap:8px">{{ bform.code }}{{ bform.college }}</div>{{ bform.name }}
+        <button class="btn btn-sm">Add building</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

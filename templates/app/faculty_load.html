@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ f.full_name }} · Faculty Load{% endblock %}
+{% block content %}
+{% with tl=data.term_load t=data.totals %}
+<div class="page-head">
+  <div>
+    <h1>{{ f.full_name }}</h1>
+    <p>Faculty Load · {{ cur_term.form_label }} · {{ f.academic_rank|default:"No rank set" }} · {{ f.home_program.code }}</p>
+  </div>
+  <div class="actions">
+    {% if can_edit_profile %}<a class="btn btn-sm" href="{% url 'faculty_edit' f.pk %}">Edit profile</a>{% endif %}
+    {% url 'export_one' 'faculty' f.pk as export_url %}{% include "app/_export_buttons.html" %}
+  </div>
+</div>
+
+{% if data.over_regular_cap %}<div class="alert alert-warning" style="margin-bottom:14px">Regular load ({{ data.regular_hours|floatformat:"-1" }} h) is above the teaching load of {{ tl.teaching_load_hours|floatformat:"-1" }} h. Move the excess to Extra Load or Service Credit.</div>{% endif %}
+{% if data.unscheduled %}<div class="alert alert-info" style="margin-bottom:14px">{{ data.unscheduled|length }} class{{ data.unscheduled|length|pluralize:"es" }} not fully scheduled yet: {% for o in data.unscheduled %}{{ o }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+
+<div class="grid-4">
+  <div class="card stat"><div class="label">Classroom teaching hours</div><div class="value">{{ data.classroom_hours|floatformat:"-1" }}</div><div class="sub">Sum of man hours</div></div>
+  <div class="card stat"><div class="label">Teaching load (regular)</div><div class="value">{{ tl.teaching_load_hours|floatformat:"-1" }}</div><div class="sub">{% if tl.designation %}{{ tl.designation }}, {{ tl.designation_hours|floatformat:"-1" }} h deload{% else %}No designation{% endif %}</div></div>
+  <div class="card stat"><div class="label">Overload</div><div class="value" {% if data.overload %}style="color:var(--warn)"{% endif %}>{{ data.overload|floatformat:"-1" }}</div><div class="sub">Classroom hours − teaching load</div></div>
+  <div class="card stat"><div class="label">Total faculty load</div><div class="value">{{ tl.total_faculty_load|floatformat:"-1" }}</div><div class="sub">{{ data.preparations }} prep{{ data.preparations|pluralize }} · {{ data.programs }} program{{ data.programs|pluralize }}</div></div>
+</div>
+
+<div class="split" style="margin-top:16px">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head">
+        <h2>Subjects taught</h2>
+        <div class="actions">
+          {% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="suggest">
+            <button class="btn btn-sm" title="Fill regular load up to the teaching load; the rest becomes extra load; other programs' classes become service credit">Suggest Regular / Extra / Service</button></form>{% endif %}
+          <a class="btn btn-sm" href="{% url 'loading' %}">Assign classes</a>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="table">
+        <thead>
+          <tr><th>Course code</th><th>Descriptive title (NF code) – section</th><th class="c">Units</th><th class="c">Loads</th><th class="c">Lec</th><th class="c">Lab</th><th class="c">Total</th><th class="c">Man hrs</th></tr>
+        </thead>
+        <tbody>
+        {% for g in data.groups %}
+          <tr class="group-row"><td colspan="8">{{ g.label }}</td></tr>
+          {% for r in g.rows %}
+          <tr>
+            <td><b>{{ r.course.code }}</b></td>
+            <td>{{ r.description }}</td>
+            <td class="c num">{{ r.units|floatformat:"-1" }}</td>
+            <td class="c num">{{ r.loads }}</td>
+            <td class="c num">{{ r.lec|floatformat:"-1" }}</td>
+            <td class="c num">{{ r.lab|floatformat:"-1" }}</td>
+            <td class="c num">{{ r.total|floatformat:"-1" }}</td>
+            <td class="c num">{{ r.man_hours|floatformat:"-1" }}</td>
+          </tr>
+          {% endfor %}
+        {% empty %}
+          <tr><td colspan="8" class="empty">No classes assigned this term. <a href="{% url 'loading' %}">Assign classes</a>.</td></tr>
+        {% endfor %}
+        </tbody>
+        {% if data.groups %}<tfoot><tr><td>TOTAL</td><td></td><td class="c num">{{ t.units|floatformat:"-1" }}</td><td class="c num">{{ t.loads }}</td><td class="c num">{{ t.lec|floatformat:"-1" }}</td><td class="c num">{{ t.lab|floatformat:"-1" }}</td><td class="c num">{{ t.total|floatformat:"-1" }}</td><td class="c num">{{ t.man_hours|floatformat:"-1" }}</td></tr></tfoot>{% endif %}
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Weekly schedule</h2><a class="btn btn-sm" href="{% url 'schedule' %}?view=faculty&id={{ f.pk }}">Open in scheduler</a></div>
+      <div class="card-body" style="padding:8px">{% include "app/_grid.html" with grid=grid %}</div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Load hours</h2><span class="faint">Top of the form</span></div>
+      <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}<input type="hidden" name="action" value="load">
+        {% for field in load_form %}
+          <label class="field"><span>{{ field.label }}</span>{% if can_edit %}{{ field }}{% else %}<div>{{ field.value|default:"—" }}</div>{% endif %}{{ field.errors }}</label>
+        {% endfor %}
+        {% if can_edit %}<button class="btn btn-primary">Save load hours</button>{% endif %}
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Unavailable times</h2></div>
+      <ul class="list">
+        {% for b in data.blocks %}
+          <li><span>{{ b.get_day_display }} {{ b.start|hm }}–{{ b.end|hm }}<br><span class="faint">{{ b.label }}</span></span>
+            {% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="delete_block"><input type="hidden" name="block" value="{{ b.pk }}"><button class="btn btn-sm btn-ghost btn-danger">Remove</button></form>{% endif %}</li>
+        {% empty %}<li class="muted">Available at all school hours.</li>{% endfor %}
+      </ul>
+      {% if can_edit %}
+      <form method="post" class="card-body" style="display:grid;gap:8px;border-top:1px solid var(--border)">{% csrf_token %}<input type="hidden" name="action" value="block">
+        <div class="grid-3" style="gap:8px">{{ block_form.day }}{{ block_form.start }}{{ block_form.end }}</div>
+        {{ block_form.label }}{{ block_form.non_field_errors }}
+        <button class="btn btn-sm">Add unavailable time</button>
+        <p class="help">The scheduler never places this instructor's classes in these times.</p>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Profile</h2></div>
+      <div class="card-body"><dl class="kv">
+        <dt>Qualification</dt><dd>{{ f.educational_qualification|default:"—" }}</dd>
+        <dt>Major / minor</dt><dd>{{ f.major_minor_field|default:"—" }}</dd>
+        <dt>Eligibility</dt><dd>{{ f.eligibility|default:"—" }}</dd>
+        <dt>Years in service</dt><dd>{{ f.years_in_service|default:"—" }}</dd>
+        <dt>Avg class hrs / day</dt><dd>{{ data.avg_hours_per_day|floatformat:"-2" }}</dd>
+      </dl></div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+{% endblock %}

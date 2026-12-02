@@ -1,0 +1,16 @@
+{# Excel bulk upload. Needs: kind ('courses' or 'faculty'), noun #}
+<div class="card" data-tour="upload">
+  <div class="card-head"><h2>Upload from Excel</h2><span class="badge badge-green">fastest</span></div>
+  <div class="card-body" style="display:grid;gap:10px">
+    <p class="help" style="margin:0">Add many {{ noun }} at once:</p>
+    <ol class="steps-inline">
+      <li><a href="{% url 'data_template' kind %}">Download the template</a></li>
+      <li>Fill one row per {% if kind == 'faculty' %}instructor{% else %}course{% endif %} (row 2 explains each column)</li>
+      <li>Upload it here. Uploading again updates matching rows.</li>
+    </ol>
+    <form method="post" action="{% url 'data_import' kind %}" enctype="multipart/form-data" class="row wrap">{% csrf_token %}
+      <input type="file" name="file" accept=".xlsx,.xlsm" class="input input-sm" required style="flex:1;min-width:0">
+      <button class="btn btn-primary btn-sm">Upload</button>
+    </form>
+  </div>
+</div>

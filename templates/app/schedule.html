@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block title %}Scheduler{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Scheduler</h1>
+    <p>{% if can_edit %}Drag a block to move it, or drag a class from "Needs scheduling" onto the grid. Click a slot or block for details. Striped blocks belong to other programs.{% else %}Read-only view.{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can_edit %}
+    <form method="post" action="{% url 'auto_schedule' %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Scheduling…'">{% csrf_token %}
+      <input type="hidden" name="seconds" value="25">
+      <button class="btn btn-primary" title="Places every unlocked class of {{ cur_program.code }} with zero conflicts. Locked blocks stay.">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"/></svg>
+        Auto-schedule {{ cur_program.code }}</button>
+    </form>
+    <form method="post" action="{% url 'bulk_lock' %}">{% csrf_token %}<input type="hidden" name="lock" value="1"><button class="btn btn-sm" title="Keep every current block when auto-scheduling again">Lock all</button></form>
+    <form method="post" action="{% url 'bulk_lock' %}">{% csrf_token %}<input type="hidden" name="lock" value="0"><button class="btn btn-sm" title="Let auto-schedule rearrange everything">Unlock all</button></form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row-between wrap" style="margin-bottom:12px">
+  <div class="row wrap">
+    <div class="tabs">
+      <a href="?view=section" class="{% if view == 'section' %}active{% endif %}">Section</a>
+      <a href="?view=faculty" class="{% if view == 'faculty' %}active{% endif %}">Instructor</a>
+      <a href="?view=room" class="{% if view == 'room' %}active{% endif %}">Room</a>
+    </div>
+    <form method="get" class="row"><input type="hidden" name="view" value="{{ view }}">
+      <select name="id" class="input input-sm" style="width:auto;min-width:200px" onchange="this.form.submit()">
+        {% if view == 'section' %}{% for s in sections %}<option value="{{ s.pk }}" {% if s.pk == target.pk %}selected{% endif %}>{{ s.code }}</option>{% endfor %}
+        {% elif view == 'faculty' %}{% for f in faculty %}<option value="{{ f.pk }}" {% if f.pk == target.pk %}selected{% endif %}>{{ f.full_name }}</option>{% endfor %}
+        {% else %}{% for r in rooms %}<option value="{{ r.pk }}" {% if r.pk == target.pk %}selected{% endif %}>{{ r.code }}{% if r.is_lab %} · lab{% endif %}{% if r.building.college %} · {{ r.building.college.code }}{% endif %}</option>{% endfor %}{% endif %}
+      </select>
+    </form>
+  </div>
+  {% if target %}<div class="actions">
+    {% if view == 'section' %}{% url 'export_one' 'section' target.pk as export_url %}<a class="btn btn-sm btn-ghost" href="{% url 'class_program' target.pk %}">Class program</a>
+    {% elif view == 'faculty' %}{% url 'export_one' 'faculty' target.pk as export_url %}<a class="btn btn-sm btn-ghost" href="{% url 'faculty_load' target.pk %}">Faculty load</a>
+    {% else %}{% url 'export_one' 'room' target.pk as export_url %}<a class="btn btn-sm btn-ghost" href="{% url 'room_util' target.pk %}">Room utilization</a>{% endif %}
+    {% include "app/_export_buttons.html" %}
+  </div>{% endif %}
+</div>
+
+<div class="split">
+  <div class="card"><div class="card-body" style="padding:8px">
+    {% if target %}{% include "app/_grid.html" with add_enabled=can_edit %}{% else %}<div class="empty">Nothing to show yet.</div>{% endif %}
+  </div></div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Needs scheduling</h2><span class="badge {% if pending %}badge-amber{% else %}badge-green{% endif %}">{{ pending|length }}</span></div>
+      <ul class="list" style="max-height:340px;overflow:auto">
+        {% for o in pending %}
+          <li {% if can_edit %}class="drag-source" draggable="true" data-offering="{{ o.pk }}" data-minutes="{{ o.drop_minutes }}" data-label="{{ o.course.code }} {{ o.section_label }}" title="Drag onto the timetable"{% endif %}><span><b>{{ o.course.code }}</b> {{ o.section_label }}<br><span class="faint">{{ o.instructor.block_name|default:"no instructor" }} · {{ o.get_category_display }}</span></span>
+            <span class="num muted">{% widthratio o.scheduled_minutes 60 1 %}/{{ o.hours|floatformat:"-1" }} h</span></li>
+        {% empty %}<li class="muted">Every class has all its hours.</li>{% endfor %}
+      </ul>
+    </div>
+    {% if conflicts %}
+    <div class="card">
+      <div class="card-head"><h2>Conflicts</h2><span class="badge badge-red">{{ conflicts|length }}</span></div>
+      <ul class="list">{% for c in conflicts|slice:":6" %}<li>{{ c.text }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if last_run %}
+    <div class="card">
+      <div class="card-head"><h2>Last auto-schedule</h2><span class="faint">{{ last_run.created_at|timesince }} ago</span></div>
+      <div class="card-body">
+        <div class="kv"><dt>Placed</dt><dd>{{ last_run.placed }}</dd><dt>Could not place</dt><dd>{{ last_run.unplaced }}</dd><dt>Time</dt><dd>{{ last_run.seconds }} s</dd></div>
+        {% if last_run.issues %}<div class="divider"></div>
+          <ul class="list" style="margin:0 -16px -16px;max-height:260px;overflow:auto">{% for i in last_run.issues %}<li><span class="badge {% if i.level == 'error' %}badge-red{% else %}badge-amber{% endif %}">{{ i.level }}</span><span style="flex:1">{{ i.text }}</span></li>{% endfor %}</ul>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="card"><div class="card-body">
+      <h3 style="margin-bottom:8px">How auto-schedule decides</h3>
+      <p class="help" style="margin:0">Never breaks: instructor, section and room double-booking (across all programs), noon and 5 PM breaks, labs in laboratories, unavailable times, locked blocks, regular load before 5 PM and extra / service load after 5 PM.<br>Prefers: labs first, rooms in the college's own building, the same room all week, fewer Saturdays and 7 AM starts.</p>
+    </div></div>
+  </div>
+</div>
+
+{% if can_edit %}
+<dialog class="modal" id="meetingModal">
+  <form method="post" action="{% url 'meeting_save' %}" id="meetingForm">{% csrf_token %}
+    <input type="hidden" name="meeting_id" id="m_id">
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <div class="modal-head"><h2 id="m_title">Add class block</h2><button type="button" class="btn btn-sm btn-ghost" onclick="closeModal()">✕</button></div>
+    <div class="modal-body">
+      <label class="field"><span>Class</span>
+        <select name="offering" id="m_offering" class="input">
+          {% for o in relevant %}{% if not o.is_combined_child %}<option value="{{ o.pk }}">{{ o.course.code }} {{ o.section_label }} — {{ o.instructor.block_name|default:"no instructor" }} ({% widthratio o.scheduled_minutes 60 1 %}/{{ o.hours|floatformat:"-1" }} h)</option>{% endif %}{% endfor %}
+          <optgroup label="All {{ cur_program.code }} classes">
+          {% for o in meeting_form.fields.offering.queryset %}{% if not o.is_combined_child %}<option value="{{ o.pk }}">{{ o.course.code }} {{ o.section_label }} — {{ o.instructor.block_name|default:"no instructor" }}</option>{% endif %}{% endfor %}
+          </optgroup>
+        </select></label>
+      <div class="grid-3" style="gap:10px">
+        <label class="field"><span>Day</span><select name="day" id="m_day" class="input">{% for v, l in days %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+        <label class="field"><span>Start</span><select name="start" id="m_start" class="input">{% for v, l in time_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+        <label class="field"><span>End</span><select name="end" id="m_end" class="input">{% for v, l in time_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+      </div>
+      <label class="field"><span>Room</span>
+        <select name="room" id="m_room" class="input"><option value="">— none / TBA —</option>
+          {% for r in rooms %}<option value="{{ r.pk }}">{{ r.code }}{% if r.is_lab %} · laboratory{% endif %}{% if r.capacity %} · {{ r.capacity }} seats{% endif %}{% if r.building.college %} · {{ r.building.college.code }}{% endif %}</option>{% endfor %}
+        </select></label>
+      <div class="row wrap" style="gap:16px">
+        <label class="row"><input type="checkbox" name="locked" id="m_locked" class="checkbox" checked> Lock (keep when auto-scheduling)</label>
+        <label class="row"><input type="checkbox" name="override" id="m_override" class="checkbox"> Save anyway despite rule warnings</label>
+      </div>
+      <div class="check-result" id="m_check"></div>
+      <p class="help" id="m_note"></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-danger hide" id="m_delete">Remove block</button>
+      <div style="flex:1"></div>
+      <button type="button" class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="m_save">Save</button>
+    </div>
+  </form>
+  <form method="post" id="deleteForm">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="next" value="{{ request.get_full_path }}"></form>
+</dialog>
+{{ meetings_json|json_script:"meetingData" }}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if can_edit %}
+<script>
+(function () {
+  const modal = document.getElementById('meetingModal');
+  const form = document.getElementById('meetingForm');
+  const data = JSON.parse(document.getElementById('meetingData').textContent);
+  const $ = (id) => document.getElementById(id);
+  const checkUrl = "{% url 'meeting_check' %}";
+  const actionBase = "{% url 'meeting_action' 0 %}".replace('/0/', '/');
+  window.closeModal = () => modal.close();
+
+  function setVal(id, v) { const el = $(id); if (el) el.value = String(v); }
+  function open(opts) {
+    $('m_id').value = opts.id || '';
+    $('m_title').textContent = opts.id ? 'Edit ' + opts.label : 'Add class block';
+    if (opts.offering) setVal('m_offering', opts.offering);
+    setVal('m_day', opts.day); setVal('m_start', opts.start); setVal('m_end', opts.end);
+    setVal('m_room', opts.room || '');
+    $('m_locked').checked = opts.locked !== false;
+    $('m_override').checked = false;
+    $('m_note').textContent = opts.note || '';
+    $('m_delete').classList.toggle('hide', !opts.id);
+    modal.showModal();
+    check();
+  }
+
+  document.querySelectorAll('td.slot.can-add').forEach(td => td.addEventListener('click', () => {
+    const start = parseInt(td.dataset.start, 10);
+    open({ day: td.dataset.day, start: start, end: Math.min(start + 90, 1230) });
+  }));
+  document.querySelectorAll('[data-meeting]').forEach(el => el.addEventListener('click', () => {
+    const m = data[el.dataset.meeting]; if (!m) return;
+    open({ id: el.dataset.meeting, offering: m.offering, day: m.day, start: m.start, end: m.end, room: m.room, locked: m.locked, note: m.note, label: m.label });
+  }));
+
+  let timer;
+  ['m_offering', 'm_day', 'm_start', 'm_end', 'm_room', 'm_override'].forEach(id => $(id).addEventListener('change', () => { clearTimeout(timer); timer = setTimeout(check, 120); }));
+
+  async function check() {
+    const box = $('m_check');
+    box.innerHTML = '<span class="faint">Checking conflicts…</span>';
+    try {
+      const res = await fetch(checkUrl, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const r = await res.json();
+      const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      let html = '';
+      (r.errors || []).forEach(e => html += '<div class="bad">✕ ' + esc(e) + '</div>');
+      (r.warnings || []).forEach(w => html += '<div class="warn">! ' + esc(w) + '</div>');
+      if (!html) html = '<div class="good">✓ No conflicts — instructor, section and room are free.</div>';
+      box.innerHTML = html;
+      $('m_save').disabled = (r.errors || []).length > 0;
+    } catch (e) { box.innerHTML = ''; }
+  }
+
+  $('m_delete').addEventListener('click', () => {
+    if (!confirm('Remove this block?')) return;
+    const f = $('deleteForm'); f.action = actionBase + $('m_id').value + '/'; f.submit();
+  });
+
+  // ---------------------------------------------------------------- drag & drop
+  const wrap = document.querySelector('.tt-wrap');
+  const table = wrap && wrap.querySelector('table.tt');
+  if (!table) return;
+  const SLOT = 30, DAY_START = 420, DAY_END = 1230;
+  const csrf = form.querySelector('[name=csrfmiddlewaretoken]').value;
+  const saveUrl = form.action;
+  const rows = [...table.tBodies[0].rows];
+  const rowByStart = {};
+  rows.forEach(r => { rowByStart[r.dataset.start] = r; });
+  const dayHeads = [...table.tHead.rows[0].cells].slice(1);
+  const ghost = document.createElement('div'); ghost.className = 'drop-ghost'; wrap.appendChild(ghost);
+  const toast = document.createElement('div'); toast.className = 'toast'; document.body.appendChild(toast);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmt = m => { const h = Math.floor(m / 60); return ((h % 12) || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  let drag = null, target = null, seq = 0, lastResult = null;
+
+  function showToast(html, kind) {
+    toast.innerHTML = html; toast.className = 'toast show ' + kind;
+    clearTimeout(toast._t); toast._t = setTimeout(() => { toast.className = 'toast'; }, 7000);
+  }
+
+  function slotAt(x, y) {
+    const day = dayHeads.findIndex(th => { const r = th.getBoundingClientRect(); return x >= r.left && x < r.right; });
+    const row = rows.find(r => { const b = r.getBoundingClientRect(); return y >= b.top && y < b.bottom; });
+    return day < 0 || !row ? null : { day: day, start: parseInt(row.dataset.start, 10) };
+  }
+
+  function placeGhost(t) {
+    const first = rowByStart[t.start], last = rowByStart[t.end - SLOT];
+    if (!first || !last) { ghost.style.display = 'none'; return; }
+    const w = wrap.getBoundingClientRect(), col = dayHeads[t.day].getBoundingClientRect();
+    const a = first.getBoundingClientRect(), b = last.getBoundingClientRect();
+    Object.assign(ghost.style, {
+      display: 'block', left: (col.left - w.left + wrap.scrollLeft + 2) + 'px', width: (col.width - 4) + 'px',
+      top: (a.top - w.top + wrap.scrollTop + 1) + 'px', height: (b.bottom - a.top - 2) + 'px',
+    });
+  }
+
+  function payload(info, t, override) {
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', csrf);
+    fd.append('offering', info.offering); fd.append('day', t.day); fd.append('start', t.start); fd.append('end', t.end);
+    fd.append('room', info.room || '');
+    if (info.locked) fd.append('locked', 'on');
+    if (override) fd.append('override', 'on');
+    if (info.id) fd.append('meeting_id', info.id);
+    fd.append('next', location.pathname + location.search);
+    return fd;
+  }
+
+  async function checkMove(info, t) {
+    const res = await fetch(checkUrl, { method: 'POST', body: payload(info, t), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return res.json();
+  }
+
+  async function evaluate(t) {
+    const my = ++seq, label = drag.label + ' · ' + fmt(t.start) + '–' + fmt(t.end);
+    ghost.className = 'drop-ghost'; ghost.textContent = label + ' · checking…';
+    try {
+      const r = await checkMove(drag, t);
+      if (my !== seq) return;  // a newer position is being checked
+      lastResult = r;
+      const errs = r.errors || [], warns = r.warnings || [];
+      ghost.className = 'drop-ghost' + (errs.length ? ' bad' : warns.length ? ' warn' : '');
+      ghost.textContent = label + ' — ' + (errs[0] || warns[0] || 'free');
+    } catch (e) { /* network hiccup: the drop will check again */ }
+  }
+
+  function finish() {
+    if (drag && drag.el) drag.el.classList.remove('dragging');
+    ghost.style.display = 'none'; target = null; lastResult = null; drag = null;
+  }
+
+  document.querySelectorAll('.blk[data-meeting]').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      const m = data[el.dataset.meeting]; if (!m) return;
+      const rowH = rows[0].getBoundingClientRect().height;
+      const grab = Math.max(0, Math.floor((e.clientY - el.getBoundingClientRect().top) / rowH));
+      drag = { id: el.dataset.meeting, offering: m.offering, room: m.room, locked: m.locked, minutes: m.end - m.start, grab: grab, label: m.label, el: el };
+      e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', m.label);
+      setTimeout(() => el.classList.add('dragging'), 0);
+    });
+    el.addEventListener('dragend', () => { if (drag) finish(); });
+  });
+  document.querySelectorAll('.drag-source').forEach(el => {
+    el.addEventListener('dragstart', e => {
+      drag = { offering: el.dataset.offering, minutes: parseInt(el.dataset.minutes, 10), grab: 0, label: el.dataset.label, locked: true, fromList: true };
+      e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', el.dataset.label);
+    });
+    el.addEventListener('dragend', () => { if (drag) finish(); });
+  });
+
+  table.addEventListener('dragover', e => {
+    if (!drag) return;
+    const s = slotAt(e.clientX, e.clientY);
+    if (!s) return;
+    const start = Math.max(DAY_START, s.start - drag.grab * SLOT);
+    const t = { day: s.day, start: start, end: start + drag.minutes };
+    if (t.end > DAY_END) return;
+    e.preventDefault();
+    if (target && target.day === t.day && target.start === t.start) return;
+    target = t; lastResult = null;
+    placeGhost(t); evaluate(t);
+  });
+  table.addEventListener('dragleave', e => {
+    if (!table.contains(e.relatedTarget)) { ghost.style.display = 'none'; target = null; }
+  });
+  table.addEventListener('drop', async e => {
+    e.preventDefault();
+    const info = drag, t = target, known = lastResult;
+    finish();
+    if (!info || !t) return;
+    if (info.fromList) { open({ offering: info.offering, day: t.day, start: t.start, end: t.end }); return; }
+    const r = known || await checkMove(info, t);
+    const errs = r.errors || [], warns = r.warnings || [];
+    if (errs.length) {
+      showToast('<b>Cannot move ' + esc(info.label) + '</b><br>' + errs.map(esc).join('<br>'), 'bad');
+      return;
+    }
+    let override = false;
+    if (warns.length) {
+      if (!confirm(warns.join('\n') + '\n\nMove it anyway?')) return;
+      override = true;
+    }
+    showToast('Moving ' + esc(info.label) + ' to ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][t.day] + ' ' + fmt(t.start) + '…', 'good');
+    await fetch(saveUrl, { method: 'POST', body: payload(info, t, override) });
+    location.reload();
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

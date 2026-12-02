@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Faculty Loading{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Faculty Loading</h1><p>Choose who teaches each class. Totals on the right update as you save.</p></div>
+  <form method="get" class="actions">
+    <select name="section" class="input input-sm" style="width:auto" onchange="this.form.submit()">
+      <option value="">All sections</option>
+      {% for s in sections %}<option value="{{ s.pk }}" {% if section_filter == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.code }}</option>{% endfor %}
+    </select>
+    <label class="row"><input type="checkbox" name="unassigned" value="1" class="checkbox" {% if request.GET.unassigned %}checked{% endif %} onchange="this.form.submit()"> Unassigned only</label>
+  </form>
+</div>
+
+<div class="split">
+  <form method="post" class="card" id="loadForm">{% csrf_token %}
+    <div class="card-head">
+      <h2>{{ offerings|length }} class{{ offerings|length|pluralize:"es" }}</h2>
+      {% if can_edit %}<button class="btn btn-primary btn-sm">Save assignments</button>{% endif %}
+    </div>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Section</th><th>Course</th><th class="c">Units</th><th class="c">Hours</th><th style="min-width:230px">Instructor</th><th>Category</th><th></th></tr></thead>
+      <tbody>
+      {% regroup offerings by section as by_section %}
+      {% for grp in by_section %}
+        <tr class="group-row"><td colspan="7">{{ grp.grouper.code }} · Year {{ grp.grouper.year_level }}</td></tr>
+        {% for o in grp.list %}
+        <tr>
+          <td><b>{{ o.own_label }}</b>{% if o.group %}<div class="faint">lab group {{ o.group }}</div>{% endif %}</td>
+          <td><b>{{ o.course.code }}</b><div class="faint">{{ o.course.title|truncatechars:42 }}</div></td>
+          <td class="c num">{{ o.units|floatformat:"-1" }}</td>
+          <td class="c num">{{ o.hours|floatformat:"-1" }}<div class="faint">{% if o.lec_hours %}{{ o.lec_hours|floatformat:"-1" }} lec{% endif %}{% if o.lab_hours %} {{ o.lab_hours|floatformat:"-1" }} lab{% endif %}</div></td>
+          {% if o.is_combined_child %}
+            <td colspan="2"><span class="badge badge-blue">Combined</span> attends <b>{{ o.combined_into.course.code }} {{ o.combined_into.section_label }}</b><div class="faint">{{ o.combined_into.instructor.full_name|default:"no instructor" }} · counted once in the faculty load</div></td>
+          {% else %}
+            <td>
+              <select name="instructor_{{ o.pk }}" class="input input-sm" {% if not can_edit %}disabled{% endif %}>
+                <option value="">— unassigned —</option>
+                <optgroup label="{{ cur_program.code }} faculty">
+                  {% for f in own %}<option value="{{ f.pk }}" {% if f.pk == o.instructor_id %}selected{% endif %}>{{ f.full_name }}</option>{% endfor %}
+                </optgroup>
+                <optgroup label="Other programs (cross-program)">
+                  {% for f in others %}<option value="{{ f.pk }}" {% if f.pk == o.instructor_id %}selected{% endif %}>{{ f.full_name }} · {{ f.home_program.code }}</option>{% endfor %}
+                </optgroup>
+              </select>
+              {% if o.combined.all %}<div class="faint" style="margin-top:3px">Combined: {{ o.section_label }}</div>{% endif %}
+            </td>
+            <td>
+              <select name="category_{{ o.pk }}" class="input input-sm" {% if not can_edit %}disabled{% endif %}>
+                {% for k, label in categories %}<option value="{{ k }}" {% if k == o.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+            </td>
+          {% endif %}
+          <td class="r">
+            {% if can_edit %}
+            <details class="disclosure" style="position:relative">
+              <summary class="btn btn-sm btn-ghost">⋯</summary>
+              <div class="card" style="position:absolute;right:0;top:32px;width:260px;z-index:10;text-align:left">
+                <div class="card-body" style="display:grid;gap:8px">
+                  {% if o.is_combined_child %}
+                    <button class="btn btn-sm" form="act{{ o.pk }}" name="action" value="uncombine">Separate this class</button>
+                  {% elif o.combine_options %}
+                    <label class="field"><span>Combine with (same course)</span>
+                      <select name="parent" class="input input-sm" form="act{{ o.pk }}">{% for p in o.combine_options %}<option value="{{ p.pk }}">{{ p.course.code }} {{ p.section_label }}</option>{% endfor %}</select></label>
+                    <button class="btn btn-sm" form="act{{ o.pk }}" name="action" value="combine">Combine classes</button>
+                    <p class="help">Both sections meet together; the instructor gets one load.</p>
+                  {% endif %}
+                  <button class="btn btn-sm btn-danger" form="act{{ o.pk }}" name="action" value="delete" onclick="return confirm('Remove this class from the section?')">Remove class</button>
+                </div>
+              </div>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      {% empty %}
+        <tr><td colspan="7" class="empty">No classes. Add sections first — their classes come from the curriculum.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if can_edit and offerings %}<div class="card-body row-between" style="border-top:1px solid var(--border)"><span class="muted">Classes for another program's sections become Service Credit when you use "Suggest" on the faculty page.</span><button class="btn btn-primary">Save assignments</button></div>{% endif %}
+  </form>
+  {% for o in offerings %}<form method="post" action="{% url 'offering_action' o.pk %}" id="act{{ o.pk }}">{% csrf_token %}</form>{% endfor %}
+
+  <div class="card" style="position:sticky;top:70px">
+    <div class="card-head"><h2>Load totals</h2><span class="faint">regular / teaching load</span></div>
+    <ul class="list">
+      {% for f in summary_faculty %}{% with s=summary|get_item:f.pk %}
+        <li style="display:block">
+          <div class="row-between"><a href="{% url 'faculty_load' f.pk %}">{{ f.block_name }}</a><span class="num {% if s.over %}badge badge-red{% else %}muted{% endif %}">{{ s.regular|floatformat:"-1" }} / {{ s.cap|floatformat:"-1" }}</span></div>
+          <div class="bar{% if s.over %} over{% endif %}" style="margin-top:6px"><i style="width:{{ s.pct }}%"></i></div>
+          <div class="faint" style="margin-top:3px">{{ s.hours|floatformat:"-1" }} h total · {{ s.preps }} prep{{ s.preps|pluralize }}</div>
+        </li>
+      {% endwith %}{% empty %}<li class="muted">No faculty.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

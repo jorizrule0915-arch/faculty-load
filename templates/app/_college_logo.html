@@ -1,0 +1,1 @@
+{% load static %}{# Needs: college, size (css px) #}<span class="college-logo" style="--s:{{ size|default:56 }}px">{% if college.logo %}<img src="{% static college.logo %}" alt="{{ college.code }} logo">{% else %}{{ college.code }}{% endif %}</span>

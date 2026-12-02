@@ -1,0 +1,132 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Faculty Loading{% endblock %} · SNSU</title>
+  <link rel="icon" href="{% static 'img/snsu-logo.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script>
+    (function () {
+      var t = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  {% block head %}{% endblock %}
+</head>
+<body data-page="{{ request.resolver_match.url_name }}" data-role="{% if user.is_system_admin %}admin{% else %}{{ user.role }}{% endif %}" data-user="{{ user.full_name|default:user.username }}" data-program="{{ cur_program.code }}" data-tour-done-url="{% url 'tutorial_done' %}" data-tour-auto="{% if not user.tutorial_seen and not suppress_tour %}1{% else %}0{% endif %}">
+{% with url=request.resolver_match.url_name %}
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="{% static 'img/snsu-logo.png' %}" alt="SNSU">
+      <div><b>Faculty Loading</b><span>Surigao del Norte State University</span></div>
+    </div>
+    <nav class="nav">
+      <a href="{% url 'dashboard' %}" data-nav="dashboard" class="{% if url == 'dashboard' or url == 'college_detail' or url == 'program_detail' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Dashboard</a>
+      <div class="nav-label">Plan</div>
+      <a href="{% url 'course_list' %}" data-nav="course_list" class="{% if url == 'course_list' or url == 'course_edit' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
+        Curriculum</a>
+      <a href="{% url 'section_list' %}" data-nav="section_list" class="{% if url == 'section_list' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Sections</a>
+      <a href="{% url 'faculty_list' %}" data-nav="faculty_list" class="{% if url == 'faculty_list' or url == 'faculty_edit' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Faculty</a>
+      <a href="{% url 'room_list' %}" data-nav="room_list" class="{% if url == 'room_list' or url == 'room_edit' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg>
+        Rooms</a>
+      <div class="nav-label">Schedule</div>
+      <a href="{% url 'loading' %}" data-nav="loading" class="{% if url == 'loading' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        Faculty Loading</a>
+      <a href="{% url 'schedule' %}" data-nav="schedule" class="{% if url == 'schedule' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h3v3H8z"/></svg>
+        Scheduler</a>
+      <a href="{% url 'issues' %}" data-nav="issues" class="{% if url == 'issues' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+        Issues</a>
+      <div class="nav-label">Forms</div>
+      <a href="{% url 'exports' %}" data-nav="exports" class="{% if url == 'exports' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>
+        Print &amp; Export</a>
+      {% if user.is_system_admin %}
+      <div class="nav-label">Admin</div>
+      <a href="{% url 'manage' %}" data-nav="manage" class="{% if url == 'manage' or url == 'program_edit' or url == 'account_edit' %}active{% endif %}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+        Programs &amp; Accounts</a>
+      {% endif %}
+    </nav>
+    <div class="sidebar-foot">
+      <b>{{ user.display_name }}</b>
+      <span>{{ user.get_role_display }}{% if user.program %} · {{ user.program.code }}{% elif user.college %} · {{ user.college.code }}{% endif %}</span>
+      <form method="post" action="{% url 'logout' %}" style="margin-top:8px">{% csrf_token %}
+        <button class="btn btn-sm btn-ghost" style="color:var(--sidebar-text);padding-left:0">Sign out</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <form method="post" action="{% url 'switch' %}" data-tour="term">{% csrf_token %}
+        <select name="term" class="input input-sm" onchange="this.form.submit()" aria-label="Term" style="width:auto">
+          {% for t in all_terms %}<option value="{{ t.pk }}" {% if t.pk == cur_term.pk %}selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+        {% if my_programs.count > 1 %}
+        <select name="program" class="input input-sm" onchange="this.form.submit()" aria-label="Program" style="width:auto">
+          {% for p in my_programs %}<option value="{{ p.pk }}" {% if p.pk == cur_program.pk %}selected{% endif %}>{{ p.code }}</option>{% endfor %}
+        </select>
+        {% elif cur_program %}<span class="badge">{{ cur_program.code }} · {{ cur_program.college.code }}</span>{% endif %}
+      </form>
+      {% if cur_status.is_final %}<span class="badge badge-green"><span class="dot"></span>Final</span>
+      {% elif cur_program %}<span class="badge badge-amber"><span class="dot"></span>Draft</span>{% endif %}
+      {% if user.is_dean %}<span class="badge badge-blue">View only</span>{% endif %}
+      <div class="spacer"></div>
+      {% if user.is_chair and cur_term %}
+      <details class="disclosure" style="position:relative">
+        <summary class="btn btn-sm">+ Term</summary>
+        <div class="card" style="position:absolute;right:0;top:36px;width:300px;z-index:30">
+          <form method="post" action="{% url 'term_create' %}" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+            <label class="field"><span>School year</span><input name="school_year" class="input" placeholder="2026-2027" required pattern="\d{4}-\d{4}"></label>
+            <label class="field"><span>Semester</span><select name="semester" class="input"><option value="1st">1st Semester</option><option value="2nd">2nd Semester</option><option value="summer">Summer</option></select></label>
+            <label class="row"><input type="checkbox" name="is_current" class="checkbox"> Make current term</label>
+            <button class="btn btn-primary">Add term</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+      <details class="disclosure tour-menu" data-tour="tutorial">
+        <summary class="btn btn-sm" title="Show me how this works">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg>
+          Tutorial</summary>
+        <div class="card tour-menu-list">
+          <button type="button" data-tour-start="full"><b>Guided tour</b><span>The whole system, step by step</span></button>
+          <button type="button" data-tour-start="page"><b>Explain this page</b><span>What each part of this page does</span></button>
+        </div>
+      </details>
+      <button class="btn icon-btn btn-ghost" id="themeToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </header>
+    <main class="content">
+      {% if messages %}<div class="messages">{% for m in messages %}<div class="alert alert-{{ m.tags }}">{{ m }}</div>{% endfor %}</div>{% endif %}
+      {% if cur_status.is_final and not user.is_dean %}<div class="readonly-banner">This schedule is <b>final</b> and read-only. Reopen it from the dashboard to make changes.</div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endwith %}
+<script>
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', cur);
+    localStorage.setItem('theme', cur);
+  });
+</script>
+<script src="{% static 'js/tour.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

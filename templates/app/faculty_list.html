@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Faculty{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Faculty</h1><p>Instructors of {{ cur_program.code }} and anyone teaching its sections this term.</p></div>
+  <div class="actions">
+    <a class="btn" href="{% url 'export_all' 'faculty' %}?fmt=xlsx">All faculty loads · Excel</a>
+    <a class="btn" href="{% url 'export_all' 'faculty' %}?fmt=pdf">PDF</a>
+  </div>
+</div>
+<div class="split">
+  <div class="card">
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Name</th><th>Rank</th><th>Type</th><th class="r">Hours</th><th>Regular vs. load</th><th class="r">Preps</th><th></th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><a href="{% url 'faculty_load' row.f.pk %}"><b>{{ row.f.full_name }}</b></a><div class="faint">{{ row.f.block_name }}{% if row.f.home_program_id != cur_program.pk %} · {{ row.f.home_program.code }}{% endif %}</div></td>
+          <td class="muted">{{ row.f.academic_rank|default:"—" }}</td>
+          <td><span class="badge">{{ row.f.get_employment_type_display }}</span></td>
+          <td class="r num">{{ row.s.hours|floatformat:"-1" }}</td>
+          <td style="min-width:150px"><div class="row"><div class="bar{% if row.s.over %} over{% endif %}" style="flex:1"><i style="width:{{ row.s.pct }}%"></i></div><span class="faint num">{{ row.s.regular|floatformat:"-1" }}/{{ row.s.cap|floatformat:"-1" }}</span></div></td>
+          <td class="r num">{{ row.s.preps }}</td>
+          <td class="r"><a class="btn btn-sm" href="{% url 'faculty_load' row.f.pk %}">Faculty load</a></td>
+        </tr>
+      {% empty %}<tr><td colspan="7" class="empty">No faculty yet.{% if form %} Use <b>Upload from Excel</b> on the right to add everyone at once.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% if form %}
+  <div class="stack">
+  {% include "app/_upload_card.html" with kind="faculty" noun="instructors" %}
+  <div class="card">
+    <div class="card-head"><h2>Add one instructor</h2></div>
+    <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
+      {% for field in form %}
+        <label class="field"><span>{{ field.label }}</span>{{ field }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>
+      {% endfor %}
+      <button class="btn btn-primary">Add instructor</button>
+    </form>
+  </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

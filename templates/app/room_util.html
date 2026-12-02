@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ r.code }} · Room Utilization{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Room Utilization · {{ r.code }}</h1>
+    <p>{% if r.is_lab %}Laboratory{% else %}Lecture room{% endif %}{% if r.building %} · {{ r.building.name }}{% endif %}{% if r.in_charge %} · Room in-charge: {{ r.in_charge.code }}{% endif %} · {{ cur_term.form_label }}</p>
+  </div>
+  <div class="actions">
+    <select class="input input-sm" style="width:auto" onchange="location.href=this.value">
+      {% for x in rooms %}<option value="{% url 'room_util' x.pk %}" {% if x.pk == r.pk %}selected{% endif %}>{{ x.code }}</option>{% endfor %}
+    </select>
+    {% if can_manage %}<a class="btn btn-sm btn-ghost" href="{% url 'room_edit' r.pk %}">Edit room</a>{% endif %}
+    {% url 'export_one' 'room' r.pk as export_url %}{% include "app/_export_buttons.html" %}
+  </div>
+</div>
+<div class="split">
+  <div class="card"><div class="card-body" style="padding:8px">{% include "app/_grid.html" %}</div></div>
+  <div class="stack">
+    <div class="card stat"><div class="label">Hours in use per week</div><div class="value">{{ hours }}</div></div>
+    <div class="card">
+      <div class="card-head"><h2>Used by</h2></div>
+      <ul class="list">{% for code, h in by_program %}<li><span>{{ code }}</span><span class="num muted">{{ h|floatformat:"-1" }} h</span></li>{% empty %}<li class="muted">Not used this term.</li>{% endfor %}</ul>
+    </div>
+    <p class="help">Generated from the class schedule — nothing to encode twice.</p>
+  </div>
+</div>
+{% endblock %}
