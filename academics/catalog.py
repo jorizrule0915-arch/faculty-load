@@ -43,6 +43,11 @@ PROGRAMS = [
     ('CBT', 'BSOA', 'Bachelor of Science in Office Administration', 'OA', 'office administration oa'),
     ('CBT', 'BSENTREP', 'Bachelor of Science in Entrepreneurship', 'ENTREP', 'entrepreneurship business'),
     ('CBT', 'BSINDTECH', 'Bachelor of Science in Industrial Technology', 'INDT', 'industrial technology indtech bsit'),
+    # College of Technology (shown only if a college with code COT is added)
+    ('COT', 'BET', 'Bachelor of Engineering Technology', 'BET', 'engineering technology et tech'),
+    ('COT', 'BAET', 'Bachelor of Automotive Engineering Technology', 'BAET', 'automotive auto engineering technology tech'),
+    ('COT', 'BEET', 'Bachelor of Electrical Engineering Technology', 'BEET', 'electrical engineering technology tech'),
+    ('COT', 'BEXET', 'Bachelor of Electronics Engineering Technology', 'BEXET', 'electronics engineering technology tech'),
     # College of Arts and Sciences
     ('CAS', 'BSMATH', 'Bachelor of Science in Mathematics', 'MATH', 'math mathematics'),
     ('CAS', 'BSBIO', 'Bachelor of Science in Biology', 'BIO', 'biology bio'),
