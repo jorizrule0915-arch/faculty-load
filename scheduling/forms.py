@@ -193,6 +193,8 @@ class AccountForm(StyledMixin, forms.ModelForm):
         # new-password: stops the browser from filling in the signed-in admin's own saved password here.
         required=False, widget=forms.PasswordInput(render_value=False, attrs={'autocomplete': 'new-password'}),
         help_text='At least 8 characters. Leave blank to keep the current password.')
+    # Set by the program search when a suggested program that does not exist yet is picked (a catalog code).
+    new_program = forms.CharField(required=False, widget=forms.HiddenInput)
 
     class Meta:
         model = User
@@ -214,9 +216,30 @@ class AccountForm(StyledMixin, forms.ModelForm):
     def clean(self):
         data = super().clean()
         role, program, college = data.get('role'), data.get('program'), data.get('college')
-        if role == User.Role.CHAIR:
+        self._new_program = None
+        if role == User.Role.CHAIR and not program and data.get('new_program'):
+            from academics import catalog
+            entry = catalog.find(data['new_program'])
+            existing = Program.objects.filter(code__iexact=data['new_program']).first()
+            if existing:
+                program = data['program'] = existing
+            elif not entry:
+                self.add_error('program', 'That program is not in the suggestion list. Add it with "1 · Add program" first.')
+            else:
+                c = College.objects.filter(code=entry['college']).first()
+                if not c:
+                    self.add_error('program', f'College {entry["college"]} does not exist yet.')
+                else:
+                    # Created in save(), together with the account.
+                    self._new_program = Program(college=c, code=entry['code'], name=entry['name'],
+                                                section_prefix=entry['prefix'])
+                    data['college'] = c
+        if role == User.Role.CHAIR and self._new_program:
+            pass  # brand-new program: it has no chair yet
+        elif role == User.Role.CHAIR:
             if not program:
-                self.add_error('program', 'A program chair needs a program.')
+                if 'program' not in self._errors:
+                    self.add_error('program', 'A program chair needs a program. Search for it, e.g. "civil".')
             else:
                 data['college'] = program.college
                 other = User.objects.filter(role=User.Role.CHAIR, program=program, is_active=True).exclude(pk=self.instance.pk)
@@ -233,11 +256,22 @@ class AccountForm(StyledMixin, forms.ModelForm):
         return data
 
     def save(self, commit=True):
+        from django.db import transaction
         user = super().save(commit=False)
         user.college = self.cleaned_data.get('college')
         user.program = self.cleaned_data.get('program')
         if self.cleaned_data.get('password'):
             user.set_password(self.cleaned_data['password'])
         if commit:
-            user.save()
+            with transaction.atomic():
+                if getattr(self, '_new_program', None):
+                    self._new_program.save()
+                    user.program = self._new_program
+                user.save()
         return user
+
+    @property
+    def created_program(self):
+        """The program that was created together with this account, if any."""
+        p = getattr(self, '_new_program', None)
+        return p if p and p.pk else None

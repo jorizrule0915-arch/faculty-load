@@ -834,6 +834,9 @@ def manage(request):
             account_form = AccountForm(request.POST, prefix='a')
             if account_form.is_valid():
                 u = account_form.save()
+                if account_form.created_program:
+                    p = account_form.created_program
+                    messages.success(request, f'Program {p.code} ({p.name}) added under {p.college.code}.')
                 messages.success(request, f'Account "{u.username}" created for {u.display_name}. '
                                           'They will see the guided tour on first sign-in.')
                 return redirect(reverse('manage') + '#accounts')
@@ -853,9 +856,20 @@ def manage(request):
         Prefetch('programs', queryset=Program.objects.annotate(
             n_courses=Count('courses', distinct=True), n_faculty=Count('faculty', distinct=True))))
     users = User.objects.select_related('program', 'college').order_by('role', 'college__code', 'program__code', 'username')
+    # Program search data: programs already in the system, plus suggestions that are not added yet.
+    from academics import catalog
+    existing = list(Program.objects.select_related('college').annotate(has_chair=Count(
+        'chairs', filter=Q(chairs__role=User.Role.CHAIR, chairs__is_active=True))))
+    taken = {p.code.upper() for p in existing}
+    program_search = {
+        'existing': [{'id': p.pk, 'code': p.code, 'name': p.name, 'college': p.college.code,
+                      'college_id': p.college_id, 'prefix': p.prefix, 'has_chair': bool(p.has_chair)} for p in existing],
+        'suggested': [s for s in catalog.suggestions({c.code: c for c in College.objects.all()})
+                      if s['code'].upper() not in taken],
+    }
     return render(request, 'app/manage.html', {
         'colleges': colleges, 'users': users, 'program_form': program_form, 'college_form': college_form,
-        'account_form': account_form,
+        'account_form': account_form, 'program_search': program_search,
     })
 
 

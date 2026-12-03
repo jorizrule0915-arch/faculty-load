@@ -396,3 +396,18 @@ dialog.modal.welcome { width: min(600px, 94vw); }
 .fix-opt small { color: var(--muted); font-size: 12px; }
 .fix-none { font-size: 13px; color: var(--muted); }
 .grid-2 > .card, .grid-3 > .card, .grid-4 > .card, .tile-grid > .card { margin-top: 0; }
+
+/* Program search (Programs & Accounts) */
+.combo-wrap { position: relative; }
+.combo-menu {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 320px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 4px;
+}
+.combo-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 8px 8px 4px; }
+.combo-opt { padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; line-height: 1.35; }
+.combo-opt small { display: block; color: var(--muted); font-size: 12px; }
+.combo-opt.active, .combo-opt:hover { background: var(--surface-2); outline: 1px solid var(--brand); }
+.combo-opt .badge { font-size: 10px; padding: 0 5px; }
+.combo-hint { font-size: 12px; color: var(--muted); padding: 8px; }
+.program-note { color: var(--text); }

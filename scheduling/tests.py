@@ -278,6 +278,39 @@ class OnboardingTests(Base):
         self.client.force_login(self.admin)
         self.assertContains(self.client.get(f'/rooms/{self.lec.pk}/'), 'IT 999')
 
+    def test_program_search_suggests_and_creates_a_program_with_its_chair(self):
+        self.client.force_login(self.admin)
+        r = self.client.get('/manage/')
+        data = r.context['program_search']
+        suggested = {s['code'] for s in data['suggested']}
+        self.assertIn('BSCE', suggested)                    # Civil Engineering offered although not added yet
+        self.assertIn('BSIT', suggested)                    # CCIS exists in this test
+        self.assertNotIn('BSCPE', suggested)                # already added -> listed as existing instead
+        self.assertIn('BSCPE', {e['code'] for e in data['existing']})
+        self.assertNotIn('BSA', suggested)                  # CBT does not exist here, so no CBT suggestions
+        self.assertContains(r, 'program-search-data')
+        # Picking the suggestion creates BSCE under COE together with its chair.
+        r = self.client.post('/manage/', {'action': 'account', 'a-role': 'chair', 'a-username': 'cechair',
+                                          'a-full_name': 'CE Chair', 'a-program': '', 'a-new_program': 'BSCE',
+                                          'a-is_active': 'on', 'a-password': 'longenough1'}, follow=True)
+        ce = Program.objects.get(code='BSCE')
+        self.assertEqual((ce.college, ce.name, ce.prefix), (self.coe, 'Bachelor of Science in Civil Engineering', 'CE'))
+        chair = User.objects.get(username='cechair')
+        self.assertEqual((chair.program, chair.college), (ce, self.coe))
+        self.assertContains(r, 'Program BSCE')
+        # Now it is "already in the system", not a suggestion; a second chair is refused as usual.
+        self.assertNotIn('BSCE', {s['code'] for s in self.client.get('/manage/').context['program_search']['suggested']})
+        r = self.client.post('/manage/', {'action': 'account', 'a-role': 'chair', 'a-username': 'cechair2',
+                                          'a-new_program': 'BSCE', 'a-is_active': 'on', 'a-password': 'longenough1'})
+        self.assertContains(r, 'already has a chair')
+        # Codes outside the list cannot be injected; a failed account creates no program.
+        r = self.client.post('/manage/', {'action': 'account', 'a-role': 'chair', 'a-username': 'x1',
+                                          'a-new_program': 'BSHACK', 'a-is_active': 'on', 'a-password': 'longenough1'})
+        self.assertContains(r, 'not in the suggestion list')
+        r = self.client.post('/manage/', {'action': 'account', 'a-role': 'chair', 'a-username': 'x2',
+                                          'a-new_program': 'BSEE', 'a-is_active': 'on', 'a-password': 'short'})
+        self.assertFalse(Program.objects.filter(code='BSEE').exists())
+
 
 class ReuseTests(Base):
     """Next year's same semester can reuse this year's setup; only real changes are flagged."""

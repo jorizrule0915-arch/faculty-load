@@ -1,0 +1,76 @@
+"""Suggested degree programs per college, used by the program search on Programs & Accounts.
+
+Typing "civil" there suggests BS Civil Engineering under COE even before it exists; picking it creates the
+program. This is only a list of suggestions — edit it freely (add, remove or rename entries). Anything not
+listed can still be added by hand with "1 · Add program".
+
+Each entry: college code, program code (unique, max 20 chars), full name, section prefix (max 10 chars, used
+in section codes such as CE1A), and extra search words (nicknames, abbreviations).
+"""
+
+PROGRAMS = [
+    # College of Engineering
+    ('COE', 'BSCE', 'Bachelor of Science in Civil Engineering', 'CE', 'civil ce'),
+    ('COE', 'BSCPE', 'Bachelor of Science in Computer Engineering', 'CPE', 'computer cpe compeng coe'),
+    ('COE', 'BSEE', 'Bachelor of Science in Electrical Engineering', 'EE', 'electrical ee'),
+    ('COE', 'BSECE', 'Bachelor of Science in Electronics Engineering', 'ECE', 'electronics ece ect'),
+    ('COE', 'BSME', 'Bachelor of Science in Mechanical Engineering', 'ME', 'mechanical me mech'),
+    ('COE', 'BSMINE', 'Bachelor of Science in Mining Engineering', 'MINE', 'mining em mine'),
+    ('COE', 'BSGE', 'Bachelor of Science in Geodetic Engineering', 'GE', 'geodetic ge surveying'),
+    ('COE', 'BSIE', 'Bachelor of Science in Industrial Engineering', 'IE', 'industrial ie'),
+    # College of Computing and Information Sciences
+    ('CCIS', 'BSIT', 'Bachelor of Science in Information Technology', 'IT', 'it infotech information technology'),
+    ('CCIS', 'BSCS', 'Bachelor of Science in Computer Science', 'CS', 'cs comsci compsci computer science'),
+    ('CCIS', 'BSIS', 'Bachelor of Science in Information Systems', 'IS', 'is infosys information systems'),
+    # College of Teacher Education
+    ('CTE', 'BEED', 'Bachelor of Elementary Education', 'BEED', 'elementary educ education teacher'),
+    ('CTE', 'BSED-ENG', 'Bachelor of Secondary Education major in English', 'EDENG', 'secondary educ english bsed'),
+    ('CTE', 'BSED-MATH', 'Bachelor of Secondary Education major in Mathematics', 'EDMATH', 'secondary educ math bsed'),
+    ('CTE', 'BSED-SCI', 'Bachelor of Secondary Education major in Science', 'EDSCI', 'secondary educ science bsed'),
+    ('CTE', 'BSED-FIL', 'Bachelor of Secondary Education major in Filipino', 'EDFIL', 'secondary educ filipino bsed'),
+    ('CTE', 'BSED-SS', 'Bachelor of Secondary Education major in Social Studies', 'EDSS', 'secondary educ social studies bsed'),
+    ('CTE', 'BTLED', 'Bachelor of Technology and Livelihood Education', 'BTLED', 'tle technology livelihood educ'),
+    ('CTE', 'BTVTED', 'Bachelor of Technical-Vocational Teacher Education', 'BTVTED', 'techvoc technical vocational educ'),
+    ('CTE', 'BPED', 'Bachelor of Physical Education', 'BPED', 'pe physical education educ'),
+    ('CTE', 'BECED', 'Bachelor of Early Childhood Education', 'BECED', 'early childhood preschool educ'),
+    # College of Business and Technology
+    ('CBT', 'BSA', 'Bachelor of Science in Accountancy', 'BSA', 'accountancy accounting cpa'),
+    ('CBT', 'BSBA-MM', 'Bachelor of Science in Business Administration major in Marketing Management', 'BAMM', 'business admin marketing bsba'),
+    ('CBT', 'BSBA-FM', 'Bachelor of Science in Business Administration major in Financial Management', 'BAFM', 'business admin finance financial bsba'),
+    ('CBT', 'BSBA-HRM', 'Bachelor of Science in Business Administration major in Human Resource Management', 'BAHRM', 'business admin human resource hr bsba'),
+    ('CBT', 'BSHM', 'Bachelor of Science in Hospitality Management', 'HM', 'hospitality hotel restaurant hrm hm'),
+    ('CBT', 'BSTM', 'Bachelor of Science in Tourism Management', 'TM', 'tourism tm'),
+    ('CBT', 'BSOA', 'Bachelor of Science in Office Administration', 'OA', 'office administration oa'),
+    ('CBT', 'BSENTREP', 'Bachelor of Science in Entrepreneurship', 'ENTREP', 'entrepreneurship business'),
+    ('CBT', 'BSINDTECH', 'Bachelor of Science in Industrial Technology', 'INDT', 'industrial technology indtech bsit'),
+    # College of Arts and Sciences
+    ('CAS', 'BSMATH', 'Bachelor of Science in Mathematics', 'MATH', 'math mathematics'),
+    ('CAS', 'BSBIO', 'Bachelor of Science in Biology', 'BIO', 'biology bio'),
+    ('CAS', 'BSMB', 'Bachelor of Science in Marine Biology', 'MB', 'marine biology'),
+    ('CAS', 'BSES', 'Bachelor of Science in Environmental Science', 'ES', 'environmental science envi'),
+    ('CAS', 'BSCHEM', 'Bachelor of Science in Chemistry', 'CHEM', 'chemistry chem'),
+    ('CAS', 'BSPSYCH', 'Bachelor of Science in Psychology', 'PSYCH', 'psychology psych'),
+    ('CAS', 'ABENG', 'Bachelor of Arts in English Language', 'ABENG', 'english language ab arts'),
+    ('CAS', 'ABPOLSCI', 'Bachelor of Arts in Political Science', 'POLSCI', 'political science polsci ab arts'),
+    ('CAS', 'BSSW', 'Bachelor of Science in Social Work', 'SW', 'social work sw'),
+]
+
+
+def suggestions(colleges):
+    """Catalog entries whose college exists, as dicts for the page. `colleges` maps college code -> College."""
+    out = []
+    for college, code, name, prefix, words in PROGRAMS:
+        c = colleges.get(college)
+        if c:
+            out.append({'college': c.code, 'college_id': c.pk, 'code': code, 'name': name,
+                        'prefix': prefix, 'words': words})
+    return out
+
+
+def find(code):
+    """The catalog entry for a program code, or None."""
+    code = (code or '').strip().upper()
+    for college, c, name, prefix, words in PROGRAMS:
+        if c == code:
+            return {'college': college, 'code': c, 'name': name, 'prefix': prefix}
+    return None

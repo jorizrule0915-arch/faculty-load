@@ -76,6 +76,10 @@
       <div class="card-head"><h2>1 · Add program</h2></div>
       <form method="post" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
         <input type="hidden" name="action" value="program">
+        <label class="field combo"><span>Find the program</span>
+          <input type="text" class="input" id="progSearch" placeholder="Type e.g. civil, CE, comsci, educ…">
+          <div class="help">Picking a suggestion fills in everything below. You can still edit it.</div>
+          <div class="help" id="progSearchNote" hidden></div></label>
         {{ program_form.non_field_errors }}
         {% for field in program_form %}
           <label class="field"><span>{{ field.label }}</span>{{ field }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>
@@ -90,9 +94,18 @@
         <input type="hidden" name="action" value="account">
         {{ account_form.non_field_errors }}
         {% for field in account_form %}
+          {% if field.is_hidden %}{{ field }}
+          {% elif field.name == 'program' %}
+          <label class="field combo" data-field="program"><span>Program (chairs)</span>
+            <input type="text" class="input" id="acctProgramSearch" placeholder="Search, e.g. civil, CE, comsci…">
+            <span hidden>{{ field }}</span>
+            <div class="help">Programs not added yet appear too; picking one adds it with the account.</div>
+            <div class="help program-note" id="acctProgramNote" hidden></div>{{ field.errors }}</label>
+          {% else %}
           <label class="field" data-field="{{ field.name }}">
             {% if field.name == 'is_active' %}<span class="row">{{ field }} {{ field.label }}</span>{% else %}<span>{{ field.label }}</span>{{ field }}{% endif %}
             {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}</label>
+          {% endif %}
         {% endfor %}
         <button class="btn btn-primary">Create account</button>
       </form>
@@ -112,6 +125,8 @@
 </div>
 {% endblock %}
 {% block scripts %}
+{{ program_search|json_script:"program-search-data" }}
+{% load static %}<script src="{% static 'js/program-search.js' %}"></script>
 <script>
   // Show "Program" for chairs and "College" for deans only.
   (function () {
