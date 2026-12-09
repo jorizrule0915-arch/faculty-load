@@ -41,8 +41,9 @@ class FacultyTermLoad(models.Model):
 class ClassOffering(models.Model):
     """One class to be taught this term: a course for a section (or one lab group of it)."""
 
-    REGULAR, EXTRA, SERVICE = 'regular', 'extra', 'service'
-    CATEGORY_CHOICES = [(REGULAR, 'Regular Load'), (EXTRA, 'Extra Load'), (SERVICE, 'Service Credit')]
+    REGULAR, EXTRA, SERVICE, CTO = 'regular', 'extra', 'service', 'cto'
+    CATEGORY_CHOICES = [(REGULAR, 'Regular Load'), (EXTRA, 'Extra Load'), (SERVICE, 'Service Credit'), (CTO, 'CTO')]
+    OUTSIDE_REGULAR = (EXTRA, SERVICE, CTO)  # not part of the 8–5 regular load; scheduled after 5 PM
 
     term = models.ForeignKey(Term, on_delete=models.CASCADE, related_name='offerings')
     section = models.ForeignKey(Section, on_delete=models.CASCADE, related_name='offerings')
@@ -55,6 +56,9 @@ class ClassOffering(models.Model):
     lec_hours = models.DecimalField(max_digits=4, decimal_places=1, default=0)
     lab_hours = models.DecimalField(max_digits=4, decimal_places=1, default=0)
     preferred_room = models.ForeignKey(Room, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    request_college = models.ForeignKey(
+        'academics.College', null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+        help_text='Ask this college for the instructor of this one class (when the subject itself is not marked).')
     combined_into = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='combined',
         help_text='Combined class: this section attends the meetings of that class (one load for the instructor).')
@@ -89,6 +93,12 @@ class ClassOffering(models.Model):
     @property
     def is_combined_child(self):
         return self.combined_into_id is not None
+
+    @property
+    def requested_college(self):
+        """The college asked to provide the instructor (e.g. CAS for a GE subject), or None for own faculty."""
+        c = self.request_college or self.course.service_college
+        return c if c and c.pk != self.section.program.college_id else None
 
     @property
     def source(self):

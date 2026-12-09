@@ -12,7 +12,7 @@
         {% for x in sections %}<option value="{% url 'class_program' x.pk %}" {% if x.pk == s.pk %}selected{% endif %}>{{ x.code }}</option>{% endfor %}
       </select>
     </form>
-    <a class="btn btn-sm" href="{% url 'schedule' %}?view=section&id={{ s.pk }}">Edit in scheduler</a>
+    <a class="btn btn-sm" href="{% url 'schedule' %}?view=section&id={{ s.pk }}">Edit in Class Program</a>
     {% url 'export_one' 'section' s.pk as export_url %}{% include "app/_export_buttons.html" %}
   </div>
 </div>

@@ -28,11 +28,14 @@ urlpatterns = [
 
     path('schedule/', views.schedule, name='schedule'),
     path('schedule/auto/', views.auto_schedule, name='auto_schedule'),
+    path('schedule/suggest/', views.suggest_schedule, name='suggest_schedule'),
+    path('schedule/suggest/review/', views.suggest_review, name='suggest_review'),
     path('schedule/lock/', views.bulk_lock, name='bulk_lock'),
     path('schedule/check/', views.meeting_check, name='meeting_check'),
     path('schedule/save/', views.meeting_save, name='meeting_save'),
     path('schedule/meetings/<int:pk>/', views.meeting_action, name='meeting_action'),
     path('issues/', views.issues, name='issues'),
+    path('requests/', views.requests_inbox, name='requests_inbox'),
 
     path('rooms/', views.room_list, name='room_list'),
     path('rooms/<int:pk>/', views.room_util, name='room_util'),

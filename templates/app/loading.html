@@ -2,7 +2,7 @@
 {% block title %}Faculty Loading{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Faculty Loading</h1><p>Choose who teaches each class. Totals on the right update as you save.</p></div>
+  <div><h1>Faculty Loading</h1><p>Choose who teaches each class, then save. Load totals on the right stay in view.</p></div>
   <form method="get" class="actions">
     <select name="section" class="input input-sm" style="width:auto" onchange="this.form.submit()">
       <option value="">All sections</option>
@@ -12,7 +12,14 @@
   </form>
 </div>
 
-<div class="split">
+<div class="load-stats">
+  <div class="load-stat"><span>Assigned</span><b>{{ n_assigned }}</b></div>
+  <div class="load-stat {% if n_unassigned %}warn{% endif %}"><span>No instructor</span><b>{{ n_unassigned }}</b></div>
+  <div class="load-stat {% if n_requested %}info{% endif %}"><span>Waiting on other colleges</span><b>{{ n_requested }}</b></div>
+  <div class="load-stat {% if n_over %}bad{% endif %}"><span>Over regular load</span><b>{{ n_over }}</b></div>
+</div>
+
+<div class="load-layout">
   <form method="post" class="card" id="loadForm">{% csrf_token %}
     <div class="card-head">
       <h2>{{ offerings|length }} class{{ offerings|length|pluralize:"es" }}</h2>
@@ -32,6 +39,16 @@
           <td class="c num">{{ o.hours|floatformat:"-1" }}<div class="faint">{% if o.lec_hours %}{{ o.lec_hours|floatformat:"-1" }} lec{% endif %}{% if o.lab_hours %} {{ o.lab_hours|floatformat:"-1" }} lab{% endif %}</div></td>
           {% if o.is_combined_child %}
             <td colspan="2"><span class="badge badge-blue">Combined</span> attends <b>{{ o.combined_into.course.code }} {{ o.combined_into.section_label }}</b><div class="faint">{{ o.combined_into.instructor.full_name|default:"no instructor" }} · counted once in the faculty load</div></td>
+          {% elif o.request_locked %}
+            <td colspan="2" class="req-cell">
+              {% if o.instructor_id %}
+                <span class="badge badge-green">From {{ o.requested_college.code }}</span> <b>{{ o.instructor.full_name }}</b>
+                <div class="faint">Assigned by {{ o.instructor.home_program.code }} · {{ o.get_category_display }}</div>
+              {% else %}
+                <span class="badge badge-blue">Requested from {{ o.requested_college.code }}</span>
+                <div class="faint">Waiting for a {{ o.requested_college.code }} program chair to assign an instructor. You still schedule its time and room.</div>
+              {% endif %}
+            </td>
           {% else %}
             <td>
               <select name="instructor_{{ o.pk }}" class="input input-sm" {% if not can_edit %}disabled{% endif %}>
@@ -39,14 +56,18 @@
                 <optgroup label="{{ cur_program.code }} faculty">
                   {% for f in own %}<option value="{{ f.pk }}" {% if f.pk == o.instructor_id %}selected{% endif %}>{{ f.full_name }}</option>{% endfor %}
                 </optgroup>
-                <optgroup label="Other programs (cross-program)">
+                {% if others %}<optgroup label="Other {{ cur_program.college.code }} programs">
                   {% for f in others %}<option value="{{ f.pk }}" {% if f.pk == o.instructor_id %}selected{% endif %}>{{ f.full_name }} · {{ f.home_program.code }}</option>{% endfor %}
-                </optgroup>
+                </optgroup>{% endif %}
+                {% if other_colleges %}<optgroup label="Not in {{ cur_program.college.code }}? Request from another college">
+                  {% for c in other_colleges %}<option value="req:{{ c.pk }}" {% if c.pk == o.request_college_id %}selected{% endif %}>➜ Request from {{ c.code }} — {{ c.name }}</option>{% endfor %}
+                </optgroup>{% endif %}
               </select>
+              {% if o.request_college_id %}<div class="req-wait"><span class="badge badge-blue">Requested from {{ o.request_college.code }}</span> waiting for a {{ o.request_college.code }} chair to assign</div>{% endif %}
               {% if o.combined.all %}<div class="faint" style="margin-top:3px">Combined: {{ o.section_label }}</div>{% endif %}
             </td>
             <td>
-              <select name="category_{{ o.pk }}" class="input input-sm" {% if not can_edit %}disabled{% endif %}>
+              <select name="category_{{ o.pk }}" class="input input-sm" style="min-width:150px" {% if not can_edit %}disabled{% endif %}>
                 {% for k, label in categories %}<option value="{{ k }}" {% if k == o.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
               </select>
             </td>
@@ -78,21 +99,48 @@
       {% endfor %}
       </tbody>
     </table></div>
-    {% if can_edit and offerings %}<div class="card-body row-between" style="border-top:1px solid var(--border)"><span class="muted">Classes for another program's sections become Service Credit when you use "Suggest" on the faculty page.</span><button class="btn btn-primary">Save assignments</button></div>{% endif %}
+    {% if can_edit and offerings %}<div class="card-body row-between" style="border-top:1px solid var(--border)"><span class="muted">No teacher in {{ cur_program.college.code }}? Pick “Request from …” in the Instructor list and save. Subjects marked “Instructor from” in the Curriculum are requested automatically.</span><button class="btn btn-primary">Save assignments</button></div>{% endif %}
   </form>
-  {% for o in offerings %}<form method="post" action="{% url 'offering_action' o.pk %}" id="act{{ o.pk }}">{% csrf_token %}</form>{% endfor %}
 
-  <div class="card" style="position:sticky;top:70px">
-    <div class="card-head"><h2>Load totals</h2><span class="faint">regular / teaching load</span></div>
-    <ul class="list">
-      {% for f in summary_faculty %}{% with s=summary|get_item:f.pk %}
-        <li style="display:block">
-          <div class="row-between"><a href="{% url 'faculty_load' f.pk %}">{{ f.block_name }}</a><span class="num {% if s.over %}badge badge-red{% else %}muted{% endif %}">{{ s.regular|floatformat:"-1" }} / {{ s.cap|floatformat:"-1" }}</span></div>
-          <div class="bar{% if s.over %} over{% endif %}" style="margin-top:6px"><i style="width:{{ s.pct }}%"></i></div>
-          <div class="faint" style="margin-top:3px">{{ s.hours|floatformat:"-1" }} h total · {{ s.preps }} prep{{ s.preps|pluralize }}</div>
+  <aside class="card load-panel" data-tour="load-totals">
+    <div class="card-head"><h2>Load totals</h2><span class="faint">{{ summary_faculty|length }} faculty · A–Z</span></div>
+    <div class="load-panel-tools">
+      <input type="search" class="input input-sm" id="loadFilter" placeholder="Find a name…" autocomplete="off">
+      <div class="load-legend"><span><i class="lg ok"></i>room left</span><span><i class="lg full"></i>full</span><span><i class="lg over"></i>over</span></div>
+    </div>
+    <ul class="load-list" id="loadList">
+      {% for f in summary_faculty %}
+        <li data-name="{{ f.full_name|lower }}" class="{% if f.s.over %}over{% elif f.left <= 0 %}full{% else %}ok{% endif %}">
+          <div class="load-row">
+            <a href="{% url 'faculty_load' f.pk %}" title="{{ f.full_name }}">{{ f.block_name }}</a>
+            <span class="load-num">{{ f.s.regular|floatformat:"-1" }}<small> / {{ f.s.cap|floatformat:"-1" }} h</small></span>
+          </div>
+          <div class="bar{% if f.s.over %} over{% endif %}"><i style="width:{{ f.s.pct }}%"></i></div>
+          <div class="load-sub">
+            {% if f.s.over %}<b class="t-bad">Over by {{ f.over_by|floatformat:"-1" }} h</b>
+            {% elif f.left <= 0 %}<b class="t-full">Full</b>
+            {% else %}{{ f.left|floatformat:"-1" }} h left{% endif %}
+            · {{ f.s.hours|floatformat:"-1" }} h total · {{ f.s.preps }} prep{{ f.s.preps|pluralize }}
+            {% if f.home_program_id != cur_program.pk %} · {{ f.home_program.code }}{% endif %}
+          </div>
         </li>
-      {% endwith %}{% empty %}<li class="muted">No faculty.</li>{% endfor %}
+      {% empty %}<li class="muted">No faculty yet. Add them on the Faculty page.</li>{% endfor %}
     </ul>
-  </div>
+  </aside>
 </div>
+{% for o in offerings %}<form method="post" action="{% url 'offering_action' o.pk %}" id="act{{ o.pk }}">{% csrf_token %}</form>{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var box = document.getElementById('loadFilter'), list = document.getElementById('loadList');
+    if (!box || !list) return;
+    box.addEventListener('input', function () {
+      var q = box.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.children, function (li) {
+        li.hidden = q && (li.getAttribute('data-name') || '').indexOf(q) === -1;
+      });
+    });
+  })();
+</script>
 {% endblock %}

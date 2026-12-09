@@ -11,7 +11,7 @@
   <div class="actions">
     {% if can_open %}
       {% if cur_program.pk == p.pk %}
-        <a class="btn btn-primary" href="{% url 'schedule' %}">Open scheduler</a>
+        <a class="btn btn-primary" href="{% url 'schedule' %}">Open Class Program</a>
       {% else %}
       <form method="post" action="{% url 'switch' %}">{% csrf_token %}
         <input type="hidden" name="program" value="{{ p.pk }}"><input type="hidden" name="next" value="{% url 'dashboard' %}">
@@ -64,11 +64,13 @@
     <div data-panel="curriculum">
       {% for g in curriculum %}
         <div class="group-head"><b>Year {{ g.year }} · {{ g.sem }}</b><span class="faint">{{ g.courses|length }} course{{ g.courses|length|pluralize }} · {{ g.units|floatformat:"-1" }} units</span></div>
-        <div class="table-wrap"><table class="table">
-          <thead><tr><th style="width:120px">Code</th><th>Title</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th></tr></thead>
+        <div class="table-wrap"><table class="table prospectus">
+          <colgroup><col style="width:120px"><col><col style="width:64px"><col style="width:64px"><col style="width:64px"><col style="width:30%"></colgroup>
+          <thead><tr><th>Code</th><th>Title</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th>Instructor</th></tr></thead>
           <tbody>{% for c in g.courses %}
             <tr><td><b>{{ c.code }}</b></td><td>{{ c.title }}{% if not c.is_major %} <span class="badge">minor</span>{% endif %}</td>
-              <td class="c num">{{ c.units|floatformat:"-1" }}</td><td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td><td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td></tr>
+              <td class="c num">{{ c.units|floatformat:"-1" }}</td><td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td><td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td>
+              <td class="teacher-cell">{% include "app/_teachers.html" with rows=teachers|get_item:c.pk %}</td></tr>
           {% endfor %}</tbody>
         </table></div>
       {% empty %}<div class="empty">No curriculum courses yet.</div>{% endfor %}

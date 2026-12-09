@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Scheduler{% endblock %}
+{% block title %}Class Program{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Scheduler</h1>
+    <h1>Class Program</h1>
     <p>{% if can_edit %}Drag a block to move it, or drag a class from "Needs scheduling" onto the grid. Click a slot or block for details. Striped blocks belong to other programs.{% else %}Read-only view.{% endif %}</p>
   </div>
   <div class="actions">
@@ -13,6 +13,12 @@
       <button class="btn btn-primary" title="Places every unlocked class of {{ cur_program.code }} with zero conflicts. Locked blocks stay.">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"/></svg>
         Auto-schedule {{ cur_program.code }}</button>
+    </form>
+    <form method="post" action="{% url 'suggest_schedule' %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Thinking…'">{% csrf_token %}
+      <input type="hidden" name="seconds" value="25">
+      <button class="btn" title="Shows the best timetable it can find side by side with the current one. Nothing changes until you accept it.">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+        Suggest schedule</button>
     </form>
     <form method="post" action="{% url 'bulk_lock' %}">{% csrf_token %}<input type="hidden" name="lock" value="1"><button class="btn btn-sm" title="Keep every current block when auto-scheduling again">Lock all</button></form>
     <form method="post" action="{% url 'bulk_lock' %}">{% csrf_token %}<input type="hidden" name="lock" value="0"><button class="btn btn-sm" title="Let auto-schedule rearrange everything">Unlock all</button></form>

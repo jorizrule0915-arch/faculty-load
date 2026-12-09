@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Suggested schedule{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Suggested schedule</h1>
+    <p>The scheduler's best timetable for {{ cur_program.code }}. Nothing has changed yet — you decide. Tick the classes you accept, then apply.</p>
+  </div>
+  <div class="actions">
+    <form method="post">{% csrf_token %}<button class="btn" name="action" value="discard">Discard suggestion</button></form>
+  </div>
+</div>
+
+<div class="suggest-summary">
+  {% for s in summary %}
+  <div class="suggest-stat {% if s.better %}better{% elif s.worse %}worse{% endif %}">
+    <span>{{ s.label }}</span>
+    <b>{{ s.now }} <i>→</i> {{ s.after }}</b>
+  </div>
+  {% endfor %}
+</div>
+
+{% if data.issues %}
+<details class="card disclosure" style="margin-bottom:14px">
+  <summary class="card-head" style="cursor:pointer"><h2>Notes from the scheduler</h2><span class="badge badge-amber">{{ data.issues|length }}</span></summary>
+  <ul class="list" style="max-height:220px;overflow:auto">{% for i in data.issues %}<li><span class="badge {% if i.level == 'error' %}badge-red{% else %}badge-amber{% endif %}">{{ i.level }}</span><span style="flex:1">{{ i.text }}</span></li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+<form method="post" class="card">{% csrf_token %}
+  <div class="card-head">
+    <h2>{{ n_changed }} class{{ n_changed|pluralize:"es" }} would change</h2>
+    <div class="row">
+      <label class="row"><input type="checkbox" class="checkbox" id="showSame"> Show unchanged</label>
+      <label class="row"><input type="checkbox" class="checkbox" id="checkAll" checked> All changes</label>
+      <button class="btn btn-primary btn-sm" name="action" value="apply">Apply selected</button>
+    </div>
+  </div>
+  <div class="table-wrap"><table class="table suggest-table hide-same" id="suggestTable">
+    <thead><tr><th style="width:34px"></th><th style="min-width:170px">Class</th><th>Instructor</th><th>Now</th><th>Suggested</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{% if r.same %}same{% endif %}">
+        <td>{% if not r.same and r.has_new %}<input type="checkbox" class="checkbox pick" name="offering" value="{{ r.o.pk }}" checked>{% endif %}</td>
+        <td><b>{{ r.o.course.code }}</b> {{ r.o.section_label }}<div class="faint">{{ r.o.get_category_display }}{% if r.locked %} · {{ r.locked }} locked block{{ r.locked|pluralize }} kept{% endif %}</div></td>
+        <td>{{ r.o.instructor.block_name|default:"—" }}</td>
+        <td class="when">{% for t in r.now %}<div>{{ t }}</div>{% empty %}<span class="faint">not scheduled</span>{% endfor %}</td>
+        <td class="when">
+          {% if r.same %}<span class="faint">no change</span>
+          {% else %}{% for t in r.suggested %}<div><b>{{ t }}</b></div>{% empty %}<b>could not place</b>{% endfor %}{% if not r.complete %} <span class="badge badge-amber">missing hours</span>{% endif %}{% endif %}
+        </td>
+        <td class="why">{% for w in r.why %}<div>{{ w }}</div>{% empty %}<span class="faint">—</span>{% endfor %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="empty">Nothing to suggest.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-body row-between" style="border-top:1px solid var(--border)">
+    <span class="muted">Each accepted block is checked again against the live timetable; anything that now clashes is skipped and listed.</span>
+    <button class="btn btn-primary" name="action" value="apply">Apply selected</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var same = document.getElementById('showSame'), table = document.getElementById('suggestTable');
+    if (same && table) same.addEventListener('change', function () { table.classList.toggle('hide-same', !same.checked); });
+    var all = document.getElementById('checkAll');
+    if (!all) return;
+    all.addEventListener('change', function () {
+      document.querySelectorAll('.pick').forEach(function (c) { c.checked = all.checked; });
+    });
+  })();
+</script>
+{% endblock %}

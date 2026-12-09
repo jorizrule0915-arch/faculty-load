@@ -15,7 +15,7 @@
 <div class="split">
   <div class="card">
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th></th></tr></thead>
+      <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th>Instructor</th><th></th></tr></thead>
       <tbody>
       {% for c in courses %}
         <tr>
@@ -26,9 +26,10 @@
           <td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td>
           <td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td>
           <td class="c">{% if c.lab_hours %}{{ c.lab_groups }}{% else %}—{% endif %}</td>
+          <td class="teacher-cell">{% include "app/_teachers.html" with rows=teachers|get_item:c.pk %}{% if c.service_college %}<div class="faint">Instructor from {{ c.service_college.code }}</div>{% endif %}</td>
           <td class="r">{% if can_manage %}<a class="btn btn-sm btn-ghost" href="{% url 'course_edit' c.pk %}">Edit</a>{% endif %}</td>
         </tr>
-      {% empty %}<tr><td colspan="9" class="empty">No courses yet.{% if can_manage %} Start with <b>Upload from Excel</b> on the right — it takes a minute.{% endif %}</td></tr>{% endfor %}
+      {% empty %}<tr><td colspan="10" class="empty">No courses yet.{% if can_manage %} Start with <b>Upload from Excel</b> on the right — it takes a minute.{% endif %}</td></tr>{% endfor %}
       </tbody>
     </table></div>
   </div>

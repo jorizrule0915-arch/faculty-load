@@ -62,7 +62,7 @@
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>Weekly schedule</h2><a class="btn btn-sm" href="{% url 'schedule' %}?view=faculty&id={{ f.pk }}">Open in scheduler</a></div>
+      <div class="card-head"><h2>Weekly schedule</h2><a class="btn btn-sm" href="{% url 'schedule' %}?view=faculty&id={{ f.pk }}">Open in Class Program</a></div>
       <div class="card-body" style="padding:8px">{% include "app/_grid.html" with grid=grid %}</div>
     </div>
   </div>
@@ -91,7 +91,7 @@
         <div class="grid-3" style="gap:8px">{{ block_form.day }}{{ block_form.start }}{{ block_form.end }}</div>
         {{ block_form.label }}{{ block_form.non_field_errors }}
         <button class="btn btn-sm">Add unavailable time</button>
-        <p class="help">The scheduler never places this instructor's classes in these times.</p>
+        <p class="help">Auto-schedule never places this instructor's classes in these times.</p>
       </form>
       {% endif %}
     </div>

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Requests{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Requests to {{ college.code }}</h1>
+    <p>Other colleges need a {{ college.code }} instructor for these classes (for example GE subjects). Every {{ college.code }} program chair sees this list; the first to accept assigns one of their own faculty.
+      The other college already set the day, time and room.</p></div>
+</div>
+
+<div class="load-stats">
+  <div class="load-stat {% if pending %}info{% endif %}"><span>Waiting</span><b>{{ pending|length }}</b></div>
+  <div class="load-stat"><span>Accepted by {{ mine.code|default:"you" }}</span><b>{{ accepted_mine|length }}</b></div>
+  <div class="load-stat"><span>Accepted by other {{ college.code }} programs</span><b>{{ accepted_other|length }}</b></div>
+</div>
+
+<div class="card issue-card">
+  <div class="card-head"><h2>Waiting for an instructor</h2><span class="badge {% if pending %}badge-blue{% else %}badge-green{% endif %}">{{ pending|length }}</span></div>
+  {% for o in pending %}
+  <div class="issue">
+    <div class="req-head">
+      <div><b>{{ o.course.code }}</b> {{ o.course.title }}
+        <div class="faint">{{ o.section.program.code }} · {{ o.section_label }} · {{ o.units|floatformat:"-1" }} units · {{ o.hours|floatformat:"-1" }} h/week · from {{ o.section.program.college.code }}</div></div>
+      <div class="req-times">
+        {% for m in o.meetings.all %}<span class="chip">{{ m.day|dayname|slice:":3" }} {{ m.start|hm }}–{{ m.end|hm }}{% if m.room %} · {{ m.room.code }}{% endif %}</span>
+        {% empty %}<span class="chip muted">Not scheduled yet</span>{% endfor %}
+      </div>
+    </div>
+    {% if can_accept %}
+    <form method="post" class="req-accept">{% csrf_token %}
+      <input type="hidden" name="action" value="accept"><input type="hidden" name="offering" value="{{ o.pk }}">
+      <select name="instructor" class="input input-sm" required>
+        <option value="">Choose a {{ mine.code }} instructor…</option>
+        {% for c in o.candidates %}<option value="{{ c.faculty.pk }}" {% if not c.free %}disabled{% endif %}>{{ c.faculty.full_name }} — {{ c.why }}</option>{% endfor %}
+      </select>
+      <select name="category" class="input input-sm" style="width:auto">
+        {% for k, label in categories %}<option value="{{ k }}" {% if k == o.category %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-primary">Accept</button>
+    </form>
+    {% if not o.meetings.all %}<div class="fix-none">Its time is not set yet, so anyone can be picked now. Check again once {{ o.section.program.code }} schedules it.</div>{% endif %}
+    {% endif %}
+  </div>
+  {% empty %}<div class="issue muted">No requests waiting.</div>{% endfor %}
+</div>
+
+{% if accepted_mine %}
+<div class="card issue-card">
+  <div class="card-head"><h2>Accepted by {{ mine.code }}</h2><span class="badge badge-green">{{ accepted_mine|length }}</span></div>
+  {% for o in accepted_mine %}
+  <div class="issue req-done">
+    <div><b>{{ o.course.code }}</b> {{ o.section.program.code }} {{ o.section_label }} · <b>{{ o.instructor.full_name }}</b> <span class="faint">· {{ o.get_category_display }}</span>
+      <div class="faint">{% for m in o.meetings.all %}{{ m.day|dayname|slice:":3" }} {{ m.start|hm }}–{{ m.end|hm }}{% if m.room %} {{ m.room.code }}{% endif %}{% if not forloop.last %} · {% endif %}{% empty %}not scheduled yet{% endfor %}</div></div>
+    {% if can_accept %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="release"><input type="hidden" name="offering" value="{{ o.pk }}">
+      <button class="btn btn-sm btn-ghost" onclick="return confirm('Give this class back to the waiting list?')">Release</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if accepted_other %}
+<div class="card issue-card">
+  <div class="card-head"><h2>Accepted by other {{ college.code }} programs</h2><span class="faint">{{ accepted_other|length }}</span></div>
+  {% for o in accepted_other %}
+  <div class="issue req-done"><div><b>{{ o.course.code }}</b> {{ o.section.program.code }} {{ o.section_label }} · {{ o.instructor.full_name }} <span class="faint">· {{ o.instructor.home_program.code }}</span></div></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

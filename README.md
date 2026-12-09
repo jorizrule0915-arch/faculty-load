@@ -33,7 +33,7 @@ The system administrator uses `/admin/` to add colleges, programs, buildings, us
    **combined** (e.g. CpE 344 for CPE3A/3B), which counts as one load.
 4. **Faculty load hours**: designation and deload, teaching load, consultation, research, extension, etc.
    "Suggest" fills Regular Load up to the teaching load, the rest becomes Extra Load, and other programs' classes become Service Credit.
-5. **Scheduler**: auto-schedule, or click the grid to add, move or lock blocks. Every edit is conflict-checked live.
+5. **Class Program**: auto-schedule, or click the grid to add, move or lock blocks. Every edit is conflict-checked live.
 6. **Finalize**: the schedule becomes read-only. **Print & Export** produces the three forms.
 
 ## Adding another program (any college)
@@ -41,7 +41,7 @@ The system administrator uses `/admin/` to add colleges, programs, buildings, us
 1. Sign in as the system administrator → **Programs & Accounts** → *Add program* (e.g. BSIT under CCIS).
 2. Create its **Program Chair** account (one chair per program) and, if missing, the college **Dean** account.
 3. The chair signs in, gets the guided tour, and fills **Curriculum** and **Faculty** with *Upload from Excel*
-   (download the template on each page). Then: Sections → Faculty Loading → Scheduler → Print & Export.
+   (download the template on each page). Then: Sections → Faculty Loading → Class Program → Print & Export.
 
 Every new account sees the guided tour once. The **Tutorial** button in the top bar replays it or explains the
 current page; the administrator can also press *Replay tour* for any account.

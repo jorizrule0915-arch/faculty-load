@@ -33,7 +33,7 @@
       text: 'Rooms are <b>shared by all programs</b>. Your own college\'s building is used first, and free rooms in other buildings can still be used.' },
     { sel: nav('loading'), title: 'Step 4 · Faculty Loading',
       text: 'Pick who teaches each class and whether it is <b>Regular</b>, <b>Extra</b> (after 5 PM) or <b>Service</b> load. Is the same subject taught to two sections together? Use <b>⋯ → Combine</b> so it counts as one load.' },
-    { sel: nav('schedule'), title: 'Step 5 · Scheduler',
+    { sel: nav('schedule'), title: 'Step 5 · Class Program',
       text: 'Press <b>Auto-schedule</b> and the system places every class: day, time and room, with no double-booking. Then fine-tune by <b>dragging</b> blocks. Green means free, amber means a rule warning, red means a conflict.' },
     { sel: nav('issues'), title: 'Issues',
       text: 'Lists anything still blocking a clean schedule: conflicts, classes without an instructor, and classes not yet placed.' },

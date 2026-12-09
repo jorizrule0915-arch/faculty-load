@@ -7,9 +7,17 @@
     {{ form.non_field_errors }}
     <div class="form-grid">
       {% for field in form %}
+        {% if field.is_hidden %}{{ field }}
+        {% elif field.field.widget.allow_multiple_selected %}
+        <div data-field="{{ field.name }}" class="field wide multi">
+          <span>{{ field.label }}</span>{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+          <div class="pick-grid">{{ field }}</div>{{ field.errors }}
+        </div>
+        {% else %}
         <label data-field="{{ field.name }}" class="field {% if field.field.widget.input_type == 'textarea' or field.name == 'educational_qualification' or field.name == 'title' or field.name == 'full_name' %}wide{% endif %}">
           <span>{{ field.label }}</span>{{ field }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{{ field.errors }}
         </label>
+        {% endif %}
       {% endfor %}
     </div>
     <div class="divider"></div>

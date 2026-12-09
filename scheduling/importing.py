@@ -31,6 +31,7 @@ COURSE_COLUMNS = [
     ('Needs room', False, 'N for NSTP / PE fields printed as TBA (blank = Y)', 'Y'),
     ('NF code', False, 'Optional', None),
     ('Curriculum', False, 'Optional label, e.g. 2023 curriculum', None),
+    ('Instructor from', False, 'College code if another college provides the instructor, e.g. CAS for GE subjects (blank = own faculty)', None),
 ]
 
 EMPLOYMENT = {k: k for k, _ in Faculty.EMPLOYMENT_CHOICES}
@@ -169,6 +170,15 @@ def import_courses(fileobj, program):
                           lec_hours=lec_h, lab_hours=lab_h, lab_groups=groups,
                           is_major=_yes(d.get('Major')), needs_room=_yes(d.get('Needs room')),
                           nf_code=_norm(d.get('NF code')))
+            svc = _norm(d.get('Instructor from')).upper()
+            if svc:
+                from academics.models import College
+                college = College.objects.filter(code__iexact=svc).first()
+                if not college:
+                    raise ValueError(f'"Instructor from" college "{svc}" does not exist')
+                values['service_college'] = None if college.pk == program.college_id else college
+            else:
+                values['service_college'] = None
             curriculum = _norm(d.get('Curriculum'))
             _, created = Course.objects.update_or_create(program=program, curriculum=curriculum, code=code,
                                                          defaults=values)

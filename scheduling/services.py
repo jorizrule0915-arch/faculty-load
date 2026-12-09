@@ -131,7 +131,7 @@ def meeting_conflicts(offering, day, start, end, room, exclude_id=None):
 def policy_warnings(offering, day, start, end, room):
     """Rules the chair may knowingly override."""
     warnings = []
-    evening_only = offering.category in (ClassOffering.EXTRA, ClassOffering.SERVICE)
+    evening_only = offering.category in ClassOffering.OUTSIDE_REGULAR
     if evening_only and start < timegrid.EVENING_START and day != timegrid.SATURDAY:
         warnings.append(f'{offering.get_category_display()} is normally scheduled after 5:00 PM (deloading rule).')
     if offering.category == ClassOffering.REGULAR and end > timegrid.REGULAR_END and day != timegrid.SATURDAY:
@@ -448,4 +448,48 @@ def college_overview(term):
             'pct': int(scheduled / total * 100) if total else 0,
             'dean': c.dean,
         })
+    return out
+
+
+# --------------------------------------------------------------------------- requests between colleges
+
+def incoming_requests(college, term):
+    """Classes of other colleges' sections whose subject asks this college for the instructor (e.g. GE -> CAS)."""
+    from django.db.models import Q
+    asked = Q(request_college=college) | Q(request_college__isnull=True, course__service_college=college)
+    return (ClassOffering.objects.filter(asked, term=term, combined_into__isnull=True)
+            .exclude(section__program__college=college)
+            .select_related('course', 'section__program__college', 'instructor__home_program')
+            .prefetch_related('meetings__room', 'combined__section')
+            .order_by('section__program__code', 'section__year_level', 'section__letter', 'course__code'))
+
+
+def pending_request_count(user, term):
+    if not term or not getattr(user, 'college_id', None) or not (user.is_chair or user.is_dean):
+        return 0
+    return incoming_requests(user.college, term).filter(instructor__isnull=True).count()
+
+
+def course_instructors(program, term):
+    """{course_id: [{'section', 'name', 'state'}]} for this term, for the Instructor column of the curriculum.
+    state: 'assigned' | 'requested' (waiting for another college) | 'none'."""
+    out = {}
+    if not term:
+        return out
+    qs = (ClassOffering.objects.filter(term=term, section__program=program)
+          .select_related('course__service_college', 'section__program', 'instructor', 'combined_into__instructor')
+          .order_by('section__year_level', 'section__letter', 'group'))
+    for o in qs:
+        teacher = o.combined_into.instructor if o.combined_into_id else o.instructor
+        if teacher:
+            state, name = 'assigned', teacher.block_name
+        elif o.requested_college:
+            state, name = 'requested', f'Requested from {o.requested_college.code}'
+        else:
+            state, name = 'none', 'No instructor yet'
+        out.setdefault(o.course_id, []).append({'section': o.own_label, 'name': name, 'state': state})
+    # One line when every section has the same teacher.
+    for cid, rows in out.items():
+        if len({(r['name'], r['state']) for r in rows}) == 1:
+            out[cid] = [dict(rows[0], section='')]
     return out

@@ -144,6 +144,21 @@ class Faculty(models.Model):
             i -= 1
         return f'{title} {" ".join(surname)}'.strip().upper()
 
+    @property
+    def sort_key(self):
+        """For A–Z lists by surname: "ENGR. NIEL CARLO D. ASGAR" sorts under A, not under E for ENGR."""
+        parts = self.full_name.split(',')[0].split()
+        titles = {'ENGR', 'DR', 'MR', 'MS', 'MRS', 'PROF', 'ATTY', 'ARCH', 'CPA', 'HON', 'SIR', 'MAAM', "MA'AM"}
+        if parts and parts[0].rstrip('.').upper() in titles:
+            parts = parts[1:]
+        if not parts:
+            return ('', '')
+        particles = {'DE', 'DEL', 'DELA', 'DELOS', 'LA', 'LOS', 'SAN', 'STA', 'STA.', 'STO', 'STO.', 'VAN', 'VON', 'DI', 'DA'}
+        i = len(parts) - 1
+        while i > 0 and parts[i - 1].upper() in particles:
+            i -= 1
+        return (' '.join(parts[i:]).upper(), ' '.join(parts[:i]).upper())
+
 
 class Course(models.Model):
     SEMESTER_CHOICES = [('1st', '1st Semester'), ('2nd', '2nd Semester'), ('summer', 'Summer')]
@@ -163,6 +178,11 @@ class Course(models.Model):
         default=1, help_text='Split each section into this many lab groups (2 gives e.g. IT1A1 and IT1A2).')
     is_major = models.BooleanField(default=True)
     needs_room = models.BooleanField(default=True, help_text='Uncheck for NSTP, PE fields, etc. that are printed with "TBA".')
+    service_college = models.ForeignKey(
+        College, null=True, blank=True, on_delete=models.SET_NULL, related_name='service_courses',
+        verbose_name='Instructor from',
+        help_text="College that provides the instructor, e.g. CAS for GE subjects. Leave blank if the program's own "
+                  'faculty teach it. Classes of this subject become requests to that college every semester.')
 
     class Meta:
         ordering = ['program__code', 'year_level', 'semester', 'code']

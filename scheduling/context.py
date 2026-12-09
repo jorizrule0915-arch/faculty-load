@@ -1,3 +1,7 @@
+from pathlib import Path
+
+from django.conf import settings
+
 from academics.models import Term
 
 from . import services
@@ -19,4 +23,17 @@ def app_context(request):
         'cur_status': status,
         'can_edit': getattr(request, 'can_edit', False),
         'can_manage': getattr(request, 'can_manage', False),
+        'incoming_requests': services.pending_request_count(user, term),
     }
+
+
+def static_version(request):
+    """?v=<last change of app.css/tour.js>, so browsers fetch fresh CSS/JS after an update (dev has no hashed names)."""
+    newest = 0
+    for rel in ('css/app.css', 'js/tour.js'):
+        for root in settings.STATICFILES_DIRS:
+            try:
+                newest = max(newest, int((Path(root) / rel).stat().st_mtime))
+            except OSError:
+                pass
+    return {'static_v': newest}

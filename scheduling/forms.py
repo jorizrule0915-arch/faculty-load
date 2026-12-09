@@ -80,11 +80,13 @@ class CourseForm(StyledMixin, forms.ModelForm):
     class Meta:
         model = Course
         fields = ['code', 'title', 'nf_code', 'curriculum', 'year_level', 'semester', 'lec_units', 'lab_units',
-                  'lec_hours', 'lab_hours', 'lab_groups', 'is_major', 'needs_room']
+                  'lec_hours', 'lab_hours', 'lab_groups', 'is_major', 'needs_room', 'service_college']
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._style()
+        self.fields['service_college'].empty_label = 'Our own faculty'
+        self.fields['service_college'].label_from_instance = lambda c: f'{c.code} — {c.name} (request an instructor)'
         self.fields['lec_hours'].required = False
         self.fields['lab_hours'].required = False
 
@@ -180,12 +182,37 @@ class ProgramForm(StyledMixin, forms.ModelForm):
         self.fields['code'].widget.attrs['placeholder'] = 'BSIT'
         self.fields['name'].widget.attrs['placeholder'] = 'Bachelor of Science in Information Technology'
         self.fields['section_prefix'].widget.attrs['placeholder'] = 'IT'
+        if self.instance.pk:  # editing: the program's priority rooms (changes each semester / curriculum)
+            from academics.models import Room
+            rooms = Room.objects.filter(is_active=True).select_related('building', 'in_charge').order_by('code')
+            self.fields['priority_rooms'] = forms.ModelMultipleChoiceField(
+                queryset=rooms, required=False, widget=forms.CheckboxSelectMultiple,
+                initial=list(self.instance.rooms_in_charge.values_list('pk', flat=True)),
+                label='Priority rooms',
+                help_text='Rooms this program gets first. Auto-schedule puts its classes here before any other room; '
+                          'other programs use them only when free. Leave shared rooms (e.g. computer labs used by '
+                          'the whole college) unticked. A room can be a priority room of one program only.')
+            me = self.instance.pk
+            self.fields['priority_rooms'].label_from_instance = lambda r: (
+                r.code + (' · lab' if r.is_lab else '')
+                + (f' · now {r.in_charge.code}' if r.in_charge_id and r.in_charge_id != me else ''))
 
     def clean_code(self):
         return self.cleaned_data['code'].strip().upper()
 
     def clean_section_prefix(self):
         return self.cleaned_data['section_prefix'].strip().upper()
+
+    def save(self, commit=True):
+        from django.db import transaction
+        program = super().save(commit=commit)
+        if commit and 'priority_rooms' in self.fields:
+            from academics.models import Room
+            picked = self.cleaned_data.get('priority_rooms') or []
+            with transaction.atomic():
+                Room.objects.filter(in_charge=program).exclude(pk__in=[r.pk for r in picked]).update(in_charge=None)
+                Room.objects.filter(pk__in=[r.pk for r in picked]).update(in_charge=program)
+        return program
 
 
 class AccountForm(StyledMixin, forms.ModelForm):
@@ -243,7 +270,11 @@ class AccountForm(StyledMixin, forms.ModelForm):
             else:
                 data['college'] = program.college
                 other = User.objects.filter(role=User.Role.CHAIR, program=program, is_active=True).exclude(pk=self.instance.pk)
-                if data.get('is_active') and other.exists():
+                # Only when this account newly becomes the program's active chair; a password or name change on an
+                # account that already chairs it is never blocked.
+                inst = self.instance
+                already = (inst.pk and inst.role == User.Role.CHAIR and inst.program_id == program.pk and inst.is_active)
+                if data.get('is_active') and not already and other.exists():
                     self.add_error('program', f'{program.code} already has a chair ({other.first().display_name}). '
                                               'Deactivate that account first — one chair per program.')
         elif role == User.Role.DEAN:

@@ -1,0 +1,1 @@
+{% for t in rows %}<div class="teacher {{ t.state }}">{% if t.section %}<span class="faint">{{ t.section }}:</span> {% endif %}{{ t.name }}</div>{% empty %}<span class="faint">—</span>{% endfor %}

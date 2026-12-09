@@ -61,6 +61,17 @@
               {% if not u.tutorial_seen %}<span class="badge badge-blue" title="Will see the guided tour on next sign-in">New</span>{% endif %}</td>
             <td class="r" style="white-space:nowrap">
               <a class="btn btn-sm btn-ghost" href="{% url 'account_edit' u.pk %}">Edit</a>
+              <details class="pw-pop">
+                <summary class="btn btn-sm">Set password</summary>
+                <form method="post" action="{% url 'account_edit' u.pk %}" class="card pw-form" autocomplete="off">{% csrf_token %}
+                  <input type="hidden" name="action" value="password">
+                  <b>New password for {{ u.username }}</b>
+                  <input type="password" name="password" class="input input-sm" placeholder="At least 8 characters" minlength="8" required autocomplete="new-password">
+                  <input type="password" name="password2" class="input input-sm" placeholder="Type it again" minlength="8" required autocomplete="new-password">
+                  <button class="btn btn-sm btn-primary">Save password</button>
+                  <small class="muted">Their old password stops working right away.</small>
+                </form>
+              </details>
               {% if u.tutorial_seen %}<form method="post" action="{% url 'account_edit' u.pk %}" style="display:inline">{% csrf_token %}
                 <button class="btn btn-sm btn-ghost" name="action" value="tour" title="Show the guided tour again on their next page load">Replay tour</button></form>{% endif %}
             </td>

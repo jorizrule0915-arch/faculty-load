@@ -69,6 +69,20 @@
   {% empty %}<div class="issue muted">Every class has an instructor.</div>{% endfor %}
 </div>
 
+{% if waiting %}
+<div class="card issue-card" id="waiting">
+  <div class="card-head"><h2>Waiting on other colleges</h2><span class="badge badge-blue">{{ waiting|length }}</span></div>
+  {% regroup waiting by requested_college.code as by_college %}
+  {% for g in by_college %}
+  <div class="issue">
+    <div class="issue-text"><span class="dot" style="background:#4a76a8"></span><b>{{ g.grouper }}</b> has not assigned instructors yet for:
+      {% for o in g.list %}<b>{{ o.course.code }}</b> {{ o.section_label }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    <div class="fix-none">Nothing to fix here. A {{ g.grouper }} program chair picks the instructor; you only schedule the time and room.</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
 <div class="card issue-card" id="unscheduled">
   <div class="card-head"><h2>Not fully scheduled</h2><span class="badge {% if unscheduled %}badge-amber{% else %}badge-green{% endif %}">{{ unscheduled|length }}</span></div>
   {% for o in unscheduled %}
@@ -85,7 +99,7 @@
         <span><b>{{ s.label }}</b><small>{{ s.why }}</small></span>
         <button class="btn btn-sm">Place here</button>
       </form>
-      {% empty %}<div class="fix-none">No free {% if o.needs_lab_room %}laboratory{% else %}room{% endif %} at a time when both the instructor and the section are free. Try <b>Auto-schedule</b> on the <a href="{% url 'schedule' %}">Scheduler</a>; it can rearrange unlocked classes to make room.</div>{% endfor %}
+      {% empty %}<div class="fix-none">No free {% if o.needs_lab_room %}laboratory{% else %}room{% endif %} at a time when both the instructor and the section are free. Try <b>Auto-schedule</b> on the <a href="{% url 'schedule' %}">Class Program</a> page; it can rearrange unlocked classes to make room.</div>{% endfor %}
     </div>
     {% endif %}
   </div>

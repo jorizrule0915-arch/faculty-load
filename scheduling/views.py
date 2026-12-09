@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from academics.models import Building, Course, Faculty, Program, Room, Section, Term
+from academics.models import Building, College, Course, Faculty, Program, Room, Section, Term
 
 from . import grid as gridmod
 from . import services, solver, timegrid
@@ -58,7 +58,8 @@ def back(request, default='dashboard'):
 
 def program_offerings(program, term):
     return (ClassOffering.objects.filter(term=term, section__program=program)
-            .select_related('course', 'section__program', 'instructor', 'preferred_room'))
+            .select_related('course__service_college', 'request_college', 'section__program', 'instructor__home_program',
+                            'preferred_room'))
 
 
 def meetings_qs(term):
@@ -258,7 +259,7 @@ def faculty_load(request, pk):
 @scoped
 def course_list(request):
     program = request.program
-    courses = Course.objects.filter(program=program)
+    courses = Course.objects.filter(program=program).select_related('service_college')
     year = request.GET.get('year')
     sem = request.GET.get('sem')
     if year:
@@ -277,7 +278,8 @@ def course_list(request):
                 return redirect(request.get_full_path())
             except IntegrityError:
                 form.add_error('code', 'This course already exists in this curriculum.')
-    return render(request, 'app/course_list.html', {'courses': courses, 'form': form, 'year': year, 'sem': sem})
+    return render(request, 'app/course_list.html', {'courses': courses, 'form': form, 'year': year, 'sem': sem,
+                                                    'teachers': services.course_instructors(program, request.term)})
 
 
 @scoped
@@ -382,6 +384,12 @@ def class_program(request, pk):
 
 # --------------------------------------------------------------------------- loading (assign instructors)
 
+def _request_locked(o):
+    """True when the instructor is not this chair's choice: the subject itself is marked 'Instructor from' another
+    college (change it in the Curriculum), or the other college already assigned someone (they release it)."""
+    return bool(o.requested_college and (not o.request_college_id or o.instructor_id))
+
+
 @scoped
 def loading(request):
     program, term = request.program, request.term
@@ -392,23 +400,40 @@ def loading(request):
             messages.error(request, 'View-only.')
             return redirect('loading')
         changed = 0
-        valid_faculty = set(Faculty.objects.filter(is_active=True).values_list('pk', flat=True))
+        # Only the college's own faculty: other colleges' faculty lists are not visible (they are requested instead).
+        valid_faculty = set(Faculty.objects.filter(is_active=True, home_program__college=program.college)
+                            .values_list('pk', flat=True))
+        other_colleges = {c.pk: c for c in College.objects.exclude(pk=program.college_id)}
+        requested = []
         with transaction.atomic():
             for o in offerings:
-                if o.is_combined_child:
-                    continue  # follows the class it is combined into
+                if o.is_combined_child or _request_locked(o):
+                    continue  # follows its parent class / the other college assigns the instructor
                 inst = request.POST.get(f'instructor_{o.pk}')
                 cat = request.POST.get(f'category_{o.pk}')
                 if inst is None and cat is None:
                     continue
-                new_inst = int(inst) if inst and int(inst) in valid_faculty else None
                 new_cat = cat if cat in dict(ClassOffering.CATEGORY_CHOICES) else o.category
-                if new_inst != o.instructor_id or new_cat != o.category:
-                    o.instructor_id, o.category = new_inst, new_cat
-                    o.save(update_fields=['instructor', 'category'])
+                if inst and inst.startswith('req:'):
+                    # "Request from CAS" picked in the instructor list: that college's chairs assign the teacher.
+                    c = other_colleges.get(int(inst[4:]) if inst[4:].isdigit() else 0)
+                    if c and (o.request_college_id != c.pk or o.instructor_id or new_cat != o.category):
+                        o.request_college, o.instructor_id, o.category = c, None, new_cat
+                        o.save(update_fields=['request_college', 'instructor', 'category'])
+                        o.combined.update(instructor_id=None, category=new_cat)
+                        requested.append(f'{o.course.code} {o.section_label} → {c.code}')
+                        changed += 1
+                    continue
+                new_inst = int(inst) if inst and inst.isdigit() and int(inst) in valid_faculty else None
+                if new_inst != o.instructor_id or new_cat != o.category or o.request_college_id:
+                    o.instructor_id, o.category, o.request_college = new_inst, new_cat, None
+                    o.save(update_fields=['instructor', 'category', 'request_college'])
                     o.combined.update(instructor_id=new_inst, category=new_cat)
                     changed += 1
         messages.success(request, f'{changed} class(es) updated.')
+        if requested:
+            messages.info(request, 'Requested: ' + '; '.join(requested) + '. Their program chairs assign the '
+                                   'instructor under Requests. You still set the time and room.')
         return redirect(request.get_full_path())
     sections = services.sections_for(program, term)
     sec = request.GET.get('section')
@@ -416,9 +441,12 @@ def loading(request):
         offerings = [o for o in offerings if str(o.section_id) == sec]
     if request.GET.get('unassigned'):
         offerings = [o for o in offerings if not o.instructor_id]
-    own = Faculty.objects.filter(home_program=program, is_active=True)
-    others = Faculty.objects.filter(is_active=True).exclude(home_program=program).select_related('home_program')
-    faculty_ids = set(own.values_list('pk', flat=True)) | {o.instructor_id for o in offerings if o.instructor_id}
+    own = sorted(Faculty.objects.filter(home_program=program, is_active=True), key=lambda f: f.sort_key)
+    others = sorted(Faculty.objects.filter(is_active=True, home_program__college=program.college)
+                    .exclude(home_program=program).select_related('home_program'), key=lambda f: f.sort_key)
+    # Load totals: own faculty plus same-college faculty teaching here (not other colleges' requested teachers).
+    faculty_ids = {f.pk for f in own} | {o.instructor_id for o in offerings
+                                         if o.instructor_id and not o.requested_college}
     summary = services.faculty_summary(term, Faculty.objects.filter(pk__in=faculty_ids))
     by_course = {}
     for o in program_offerings(program, term).filter(combined_into__isnull=True).prefetch_related('combined__section'):
@@ -427,10 +455,23 @@ def loading(request):
         hosts_others = bool(o.combined.all())
         o.combine_options = [] if hosts_others else [
             p for p in by_course.get(o.course_id, []) if p.pk != o.pk and p.section_id != o.section_id]
+    summary_faculty = sorted(Faculty.objects.filter(pk__in=faculty_ids), key=lambda f: f.sort_key)
+    for f in summary_faculty:
+        f.s = summary[f.pk]
+        f.left = f.s['cap'] - f.s['regular']
+        f.over_by = -f.left
+    for o in offerings:
+        o.request_locked = _request_locked(o)
+    countable = [o for o in offerings if not o.is_combined_child]
     return render(request, 'app/loading.html', {
         'offerings': offerings, 'sections': sections, 'own': own, 'others': others, 'summary': summary,
-        'summary_faculty': Faculty.objects.filter(pk__in=faculty_ids).order_by('full_name'),
+        'summary_faculty': summary_faculty,
+        'n_assigned': sum(1 for o in countable if o.instructor_id),
+        'n_unassigned': sum(1 for o in countable if not o.instructor_id and not o.requested_college),
+        'n_requested': sum(1 for o in countable if o.requested_college and not o.instructor_id),
+        'n_over': sum(1 for f in summary_faculty if f.s['over']),
         'categories': ClassOffering.CATEGORY_CHOICES, 'section_filter': sec,
+        'other_colleges': College.objects.exclude(pk=request.program.college_id),
     })
 
 
@@ -461,8 +502,35 @@ def offering_action(request, pk):
         o.preferred_room_id = request.POST.get('preferred_room') or None
         o.save()
         messages.success(request, 'Class updated.')
+    elif action == 'request':
+        from academics.models import College
+        c = get_object_or_404(College.objects.exclude(pk=request.program.college_id), pk=request.POST.get('college'))
+        if o.is_combined_child:
+            messages.error(request, 'This class attends another class; request the instructor there.')
+            return back(request, 'loading')
+        with transaction.atomic():
+            o.request_college, o.instructor = c, None
+            o.save(update_fields=['request_college', 'instructor'])
+            o.combined.update(instructor=None)
+        messages.success(request, f'Asked {c.code} for an instructor for {o.course.code} {o.section_label}. '
+                                  f'{c.code} program chairs see it under Requests; you still set its time and room.')
+    elif action == 'unrequest':
+        if not o.request_college_id:
+            messages.error(request, 'This request comes from the subject in the Curriculum; change it there.')
+        elif o.instructor_id and o.instructor.home_program.college_id != request.program.college_id:
+            messages.error(request, f'{o.instructor.home_program.code} already assigned {o.instructor.full_name}. '
+                                    f'Ask them to release it first.')
+        else:
+            o.request_college = None
+            o.save(update_fields=['request_college'])
+            messages.success(request, f'Request cancelled. Assign {o.course.code} {o.section_label} from your own faculty.')
     elif action == 'assign':
-        f = get_object_or_404(Faculty, pk=request.POST.get('instructor'), is_active=True)
+        if o.requested_college:
+            messages.error(request, f'{o.course.code} is requested from {o.requested_college.code}; '
+                                    f'a {o.requested_college.code} chair assigns its instructor.')
+            return back(request, 'loading')
+        f = get_object_or_404(Faculty, pk=request.POST.get('instructor'), is_active=True,
+                              home_program__college=request.program.college)
         o.instructor = f
         o.save(update_fields=['instructor'])
         o.combined.update(instructor=f)
@@ -607,19 +675,138 @@ def auto_schedule(request):
 
 
 @scoped
+@editor_only
+@require_POST
+def suggest_schedule(request):
+    """Ask the scheduler for a suggestion only; the chair reviews it before anything changes."""
+    from . import proposal
+    seconds = min(max(int(request.POST.get('seconds', 25) or 25), 5), 120)
+    data = proposal.make(request, seconds)
+    if not data['placed'] and not data['unplaced']:
+        messages.info(request, 'Every class is locked or already complete; there is nothing to suggest.')
+        proposal.discard(request)
+        return back(request, 'schedule')
+    return redirect('suggest_review')
+
+
+@scoped
+@editor_only
+def suggest_review(request):
+    from . import proposal
+    data = proposal.load(request)
+    if not data:
+        messages.info(request, 'No suggestion waiting. Click "Suggest schedule" on the Class Program page.')
+        return redirect('schedule')
+    if request.method == 'POST':
+        if request.POST.get('action') == 'discard':
+            proposal.discard(request)
+            messages.success(request, 'Suggestion discarded. Your timetable was not changed.')
+            return redirect('schedule')
+        ids = [int(v) for v in request.POST.getlist('offering') if v.isdigit()]
+        if not ids:
+            messages.error(request, 'Tick at least one class to accept.')
+            return redirect('suggest_review')
+        n, placed, skipped = proposal.apply(request, data, ids)
+        proposal.discard(request)
+        messages.success(request, f'Accepted the suggestion for {n} class(es): {placed} block(s) placed.')
+        for line in skipped[:8]:
+            messages.warning(request, f'Skipped (timetable changed since the suggestion) — {line}')
+        return redirect('schedule')
+    rows, summary = proposal.review(request, data)
+    return render(request, 'app/suggest_review.html', {
+        'data': data, 'rows': rows, 'summary': summary,
+        'n_changed': sum(1 for r in rows if not r['same'] and r['has_new']),
+    })
+
+
+@scoped
 def issues(request):
     program, term = request.program, request.term
     from . import suggest
     offerings = list(program_offerings(program, term).select_related('combined_into')
                      .prefetch_related('meetings', 'combined__section', 'combined_into__meetings'))
     conflicts = services.term_conflicts(term, program)
-    unassigned = [o for o in offerings if not o.instructor_id and not o.is_combined_child]
+    unassigned = [o for o in offerings if not o.instructor_id and not o.is_combined_child and not o.requested_college]
+    waiting = [o for o in offerings if not o.instructor_id and not o.is_combined_child and o.requested_college]
     unscheduled = [o for o in offerings if not o.is_combined_child and o.scheduled_minutes() < o.required_minutes]
     if request.can_edit:
         suggest.for_issues(program, term, conflicts, unassigned, unscheduled)
     return render(request, 'app/issues.html', {
-        'conflicts': conflicts, 'unassigned': unassigned, 'unscheduled': unscheduled,
+        'conflicts': conflicts, 'unassigned': unassigned, 'unscheduled': unscheduled, 'waiting': waiting,
         'runs': SolverRun.objects.filter(program=program, term=term)[:5],
+    })
+
+
+# --------------------------------------------------------------------------- requests between colleges
+
+@scoped
+def requests_inbox(request):
+    """Classes other colleges need an instructor for (e.g. GE subjects asked of CAS).
+    Every chair of the college sees them; the first to accept assigns one of their own faculty."""
+    from . import suggest
+    user, term = request.user, request.term
+    college = user.college if (user.is_chair or user.is_dean) else None
+    if user.is_system_admin:
+        from academics.models import College
+        college = College.objects.filter(code__iexact=request.GET.get('college', '')).first() or college
+    if not college:
+        messages.info(request, 'Requests go to program chairs of the college that provides the instructor.')
+        return redirect('dashboard')
+    mine = user.program if user.is_chair else None
+    can_accept = bool(mine and user.is_active)
+
+    if request.method == 'POST':
+        if not can_accept:
+            messages.error(request, 'Only a program chair of this college can accept requests.')
+            return redirect('requests_inbox')
+        o = get_object_or_404(services.incoming_requests(college, term), pk=request.POST.get('offering'))
+        action = request.POST.get('action')
+        if action == 'accept':
+            if o.instructor_id and o.instructor.home_program_id != mine.pk:
+                messages.error(request, f'{o.instructor.home_program.code} already accepted this request.')
+                return redirect('requests_inbox')
+            f = get_object_or_404(Faculty, pk=request.POST.get('instructor'), home_program=mine, is_active=True)
+            snap = suggest.Snapshot(term, mine)
+            busy = [m for m in o.meetings.all() if snap._busy_instructor(f.pk, m)]
+            if busy:
+                m = busy[0]
+                messages.error(request, f'{f.full_name} is not free on {timegrid.DAYS[m.day]} '
+                                        f'{timegrid.fmt_range(m.start, m.end)}. Pick someone who is free at its time.')
+                return redirect('requests_inbox')
+            cat = request.POST.get('category')
+            o.instructor = f
+            o.category = cat if cat in dict(ClassOffering.CATEGORY_CHOICES) else o.category
+            with transaction.atomic():
+                o.save(update_fields=['instructor', 'category'])
+                o.combined.update(instructor=f, category=o.category)
+                # Keep its time fixed so the other college's Auto-schedule does not move it under our teacher.
+                Meeting.objects.filter(offering=o).update(locked=True)
+            messages.success(request, f'{f.full_name} now teaches {o.course.code} {o.section_label} '
+                                      f'({o.section.program.code}). Its schedule is locked.')
+        elif action == 'release':
+            if not o.instructor_id or o.instructor.home_program_id != mine.pk:
+                messages.error(request, 'You can only release requests your program accepted.')
+            else:
+                with transaction.atomic():
+                    o.instructor = None
+                    o.save(update_fields=['instructor'])
+                    o.combined.update(instructor=None)
+                messages.success(request, f'{o.course.code} {o.section_label} is back in the waiting list.')
+        return redirect('requests_inbox')
+
+    items = list(services.incoming_requests(college, term))
+    pending = [o for o in items if not o.instructor_id]
+    accepted_mine = [o for o in items if o.instructor_id and mine and o.instructor.home_program_id == mine.pk]
+    accepted_other = [o for o in items if o.instructor_id and o not in accepted_mine]
+    if can_accept and pending:
+        snap = suggest.Snapshot(term, mine)
+        cache = {}
+        faculty = sorted(Faculty.objects.filter(home_program=mine, is_active=True), key=lambda f: f.sort_key)
+        for o in pending:
+            o.candidates = snap.free_faculty(o, faculty, cache)
+    return render(request, 'app/requests.html', {
+        'college': college, 'pending': pending, 'accepted_mine': accepted_mine, 'accepted_other': accepted_other,
+        'can_accept': can_accept, 'mine': mine, 'categories': ClassOffering.CATEGORY_CHOICES,
     })
 
 
@@ -644,12 +831,35 @@ def room_list(request):
                 form.save()
                 messages.success(request, 'Room added.')
                 return redirect('room_list')
+    from django.db.models import F, Sum
+    used = dict(Meeting.objects.filter(offering__term=request.term, room__isnull=False).values('room_id')
+                .annotate(m=Sum(F('end') - F('start'))).values_list('room_id', 'm'))
+    week = (timegrid.DAY_END - timegrid.DAY_START - 90) * 6
     rows = []
     for r in rooms:
-        minutes = sum(m.minutes for m in Meeting.objects.filter(room=r, offering__term=request.term).only('start', 'end'))
-        week = (timegrid.DAY_END - timegrid.DAY_START - 90) * 6
-        rows.append({'r': r, 'hours': round(minutes / 60, 1), 'pct': round(minutes / week * 100) if week else 0})
-    return render(request, 'app/room_list.html', {'rows': rows, 'form': form, 'bform': bform,
+        minutes = used.get(r.pk) or 0
+        rows.append({'r': r, 'hours': round(minutes / 60, 1), 'pct': min(round(minutes / week * 100), 100) if week else 0})
+    # Group by the building's college; inside, each program's priority rooms, then the college's shared rooms.
+    from academics.models import College
+    mine = request.program.college_id if request.program else None
+    groups = []
+    for c in sorted(College.objects.all(), key=lambda c: (c.pk != mine, c.code)):
+        crow = [x for x in rows if x['r'].owner_college_id == c.pk]
+        if not crow:
+            continue
+        subs = {}
+        for x in crow:
+            key = x['r'].in_charge.code if x['r'].in_charge_id else ''
+            subs.setdefault(key, []).append(x)
+        parts = [{'title': f'{k} priority rooms', 'program': k, 'rows': v} for k, v in sorted(subs.items()) if k]
+        if '' in subs:
+            parts.append({'title': f'Shared by all {c.code} programs', 'program': '', 'rows': subs['']})
+        groups.append({'college': c, 'parts': parts, 'n': len(crow), 'hours': sum(x['hours'] for x in crow)})
+    loose = [x for x in rows if not x['r'].owner_college_id]
+    if loose:
+        groups.append({'college': None, 'parts': [{'title': 'Rooms not linked to a college', 'program': '', 'rows': loose}],
+                       'n': len(loose), 'hours': sum(x['hours'] for x in loose)})
+    return render(request, 'app/room_list.html', {'groups': groups, 'form': form, 'bform': bform,
                                                   'buildings': Building.objects.select_related('college')})
 
 
@@ -903,6 +1113,20 @@ def account_edit(request, pk):
         u.save(update_fields=['tutorial_seen'])
         messages.success(request, f'{u.display_name} will see the guided tour on next page load.')
         return redirect('manage')
+    if request.method == 'POST' and request.POST.get('action') == 'password':
+        pw, pw2 = request.POST.get('password', ''), request.POST.get('password2', '')
+        if len(pw) < 8:
+            messages.error(request, f'Password for {u.username} not changed: use at least 8 characters.')
+        elif pw != pw2:
+            messages.error(request, f'Password for {u.username} not changed: the two passwords do not match.')
+        else:
+            u.set_password(pw)
+            u.save(update_fields=['password'])
+            if u.pk == request.user.pk:
+                from django.contrib.auth import update_session_auth_hash
+                update_session_auth_hash(request, u)  # stay signed in after changing your own password
+            messages.success(request, f'New password set for {u.display_name} ({u.username}). Give it to them privately.')
+        return redirect(reverse('manage') + '#accounts')
     form = AccountForm(request.POST or None, instance=u)
     if request.method == 'POST' and form.is_valid():
         if u.pk == request.user.pk and (not form.cleaned_data.get('is_active') or form.cleaned_data.get('role') != u.role):
@@ -953,5 +1177,5 @@ def program_detail(request, pk):
         'p': p, 'card': card, 'can_open': can_open, 'sections': sections,
         'faculty_rows': [{'f': f, 's': summary[f.pk]} for f in faculty], 'curriculum': curriculum,
         'n_courses': len(courses), 'conflicts': len(services.term_conflicts(term, p)) if card['started'] else 0,
-        'rooms': rooms, 'dean': p.college.dean,
+        'rooms': rooms, 'dean': p.college.dean, 'teachers': services.course_instructors(p, term),
     })

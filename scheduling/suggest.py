@@ -59,10 +59,13 @@ class Snapshot:
         size = offering.section.size or 0
         ok = [r for r in self.rooms if r.is_lab == needs_lab and (not size or not r.capacity or r.capacity >= size)]
         first = [r for r in prefer if r and r in ok]
-        return first + [r for r in ok if r not in first]
+        pid = offering.section.program_id
+        rest = sorted((r for r in ok if r not in first),
+                      key=lambda r: 0 if r.in_charge_id == pid else (2 if r.in_charge_id else 1))
+        return first + rest
 
     def _window(self, offering):
-        if offering.category in (ClassOffering.EXTRA, ClassOffering.SERVICE):
+        if offering.category in ClassOffering.OUTSIDE_REGULAR:
             return timegrid.EVENING_START, timegrid.DAY_END
         return timegrid.DAY_START, timegrid.REGULAR_END
 
@@ -119,11 +122,15 @@ class Snapshot:
             score += 3
         if room.owner_college_id and room.owner_college_id != self.program.college_id:
             score += 8
+        if room.in_charge_id and room.in_charge_id != offering.section.program_id:
+            score += 6       # another program's priority room
         why = []
         if exclude and room == exclude.room:
             why.append('same room')
         elif room in prefer:
             why.append('its usual room')
+        elif room.in_charge_id == offering.section.program_id:
+            why.append(f'{offering.section.program.code} priority room')
         if own and start == own[0].start:
             why.append(f'same time as its {timegrid.DAY_SHORT[own[0].day]} class')
         if exclude and start == exclude.start and day != exclude.day:
@@ -150,7 +157,8 @@ class Snapshot:
         """Faculty free at every meeting time of this class, with room left in their regular load."""
         program = offering.section.program
         cands = list(Faculty.objects.filter(is_active=True).filter(home_program=program)) + list(
-            Faculty.objects.filter(is_active=True, offerings__course=offering.course, offerings__term=offering.term)
+            Faculty.objects.filter(is_active=True, offerings__course=offering.course, offerings__term=offering.term,
+                                   home_program__college=program.college)
             .exclude(home_program=program).distinct())
         missing = [f for f in cands if f.pk not in summary_cache]
         if missing:
@@ -176,6 +184,26 @@ class Snapshot:
                         'score': (0 if same else 1, -float(room_left), f.full_name)})
         out.sort(key=lambda x: x['score'])
         return out[:limit]
+
+    def free_faculty(self, offering, faculty, summary_cache):
+        """For a request from another college: which of `faculty` are free at all of the class's meetings,
+        with their regular load. Free teachers with the most room left come first."""
+        faculty = list(faculty)
+        missing = [f for f in faculty if f.pk not in summary_cache]
+        if missing:
+            summary_cache.update(services.faculty_summary(offering.term, Faculty.objects.filter(pk__in=[f.pk for f in missing])))
+        times = list(offering.meetings.all())
+        out = []
+        for f in faculty:
+            s = summary_cache[f.pk]
+            busy = [m for m in times if self._busy_instructor(f.pk, m)]
+            room_left = s['cap'] - s['regular']
+            out.append({'faculty': f, 'free': not busy, 'room_left': room_left,
+                        'why': (f'{float(s["regular"]):g}/{float(s["cap"]):g} h regular'
+                                + (' · busy at its time' if busy else (' · free at its times' if times else ''))),
+                        'score': (1 if busy else 0, -float(room_left), f.sort_key)})
+        out.sort(key=lambda x: x['score'])
+        return out
 
     def _busy_instructor(self, faculty_id, meeting):
         for m in self.by_day[meeting.day]:

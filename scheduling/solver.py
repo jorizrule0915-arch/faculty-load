@@ -37,6 +37,8 @@ FOREIGN_BUILDING_COST = 12
 NO_BUILDING_COST = 3
 ROOM_SPREAD_COST = 6
 PREFERRED_ROOM_BONUS = 5
+OWN_PRIORITY_BONUS = 8      # the program's own priority rooms (Room In-Charge = this program)
+OTHER_PRIORITY_COST = 10    # another program's priority room: usable when free, but avoided
 
 
 @dataclass
@@ -106,13 +108,14 @@ LAB_SHORTLIST = 10
 
 def _shortlist(offering, pool, is_lab, previous_rooms):
     """Best rooms for a class, so the solver weighs a handful of sensible rooms instead of every room on campus.
-    Order: preferred / previously used, room in-charge = this program, own college's building, then the rest."""
+    Order: preferred / previously used, this program's priority rooms, shared rooms of its own college,
+    other programs' priority rooms in its college, then the rest."""
     program = offering.section.program
 
     def rank(r):
         return (
             0 if (r.pk == offering.preferred_room_id or r.pk in previous_rooms) else 1,
-            0 if r.in_charge_id == program.pk else 1,
+            0 if r.in_charge_id == program.pk else (2 if r.in_charge_id else 1),
             0 if r.owner_college_id == program.college_id else (1 if r.owner_college_id is None else 2),
             r.code,
         )
@@ -165,7 +168,9 @@ def _unplaced_reason(session, rooms_of_type):
             f'Try adding a room, unlocking blocks, or splitting the class.')
 
 
-def run(program, term, user=None, time_limit=30):
+def run(program, term, user=None, time_limit=30, apply=True):
+    """Schedule every unlocked class of the program. apply=False only proposes: nothing is saved and a dict
+    {'status', 'placements', 'issues', 'placed', 'unplaced', 'seconds', 'scope'} comes back for the chair to review."""
     t0 = time.time()
     offerings = list(ClassOffering.objects.filter(term=term, section__program=program, combined_into__isnull=True)
                      .select_related('course', 'section__program__college', 'instructor', 'preferred_room')
@@ -295,6 +300,10 @@ def run(program, term, user=None, time_limit=30):
                     cost += FOREIGN_BUILDING_COST
                 if o.preferred_room_id == r.pk:
                     cost -= PREFERRED_ROOM_BONUS
+                if r.in_charge_id == o.section.program_id:
+                    cost -= OWN_PRIORITY_BONUS
+                elif r.in_charge_id:
+                    cost += OTHER_PRIORITY_COST
                 room_use[(o.pk, r.pk)].append(v)
             if cost:
                 objective.append(-cost * v)
@@ -356,6 +365,21 @@ def run(program, term, user=None, time_limit=30):
                 return True
         return False
 
+    for s in sessions:
+        if s.idx not in placed_idx:
+            issues.append({'level': 'error', 'text': _unplaced_reason(s, s.rooms_of_type)})
+
+    if not apply:
+        return {
+            'status': status_name, 'issues': issues, 'scope': sorted(scope_ids),
+            'placed': len(placements), 'unplaced': len(sessions) - len(placements),
+            'seconds': round(time.time() - t0, 2),
+            'placements': [{'offering': s.offering.pk, 'day': day, 'start': start, 'end': start + s.minutes,
+                            'room': r.pk if r else None,
+                            'note': _explain(s, day, start, r, home_room_free(s, day, start))[:300]}
+                           for s, day, start, r in placements],
+        }
+
     with transaction.atomic():
         Meeting.objects.filter(offering_id__in=scope_ids, locked=False).delete()
         Meeting.objects.bulk_create([
@@ -363,9 +387,6 @@ def run(program, term, user=None, time_limit=30):
                     note=_explain(s, day, start, r, home_room_free(s, day, start))[:300])
             for s, day, start, r in placements
         ])
-        for s in sessions:
-            if s.idx not in placed_idx:
-                issues.append({'level': 'error', 'text': _unplaced_reason(s, s.rooms_of_type)})
         run_rec = SolverRun.objects.create(
             program=program, term=term, created_by=user, status=status_name,
             placed=len(placements), unplaced=len(sessions) - len(placements),

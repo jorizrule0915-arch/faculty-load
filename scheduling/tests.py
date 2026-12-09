@@ -435,3 +435,255 @@ class SuggestionTests(Base):
         self.client.post(f'/classes/{lab.pk}/action/', {'action': 'assign', 'instructor': pick.pk})
         lab.refresh_from_db()
         self.assertEqual(lab.instructor, pick)
+
+
+class CrossCollegeRequestTests(Base):
+    """GE classes marked 'Instructor from: CAS' go to CAS chairs; the requesting chair only schedules them."""
+
+    def setUp(self):
+        super().setUp()
+        self.math.service_college = self.cas
+        self.math.save()
+        self.bsmath = Program.objects.create(code='BSMATH', name='BS Mathematics', college=self.cas)
+        self.bsbio = Program.objects.create(code='BSBIO', name='BS Biology', college=self.cas)
+        self.prof = Faculty.objects.create(full_name='DR. ANA M. CRUZ', home_program=self.bsmath)
+        self.busy_prof = Faculty.objects.create(full_name='MR. BEN T. REYES', home_program=self.bsmath)
+        self.bio_prof = Faculty.objects.create(full_name='MS. CARLA P. DIAZ', home_program=self.bsbio)
+        self.cpe_chair = User.objects.create_user('cpe', password='x' * 10, role='chair', program=self.p, college=self.coe)
+        self.math_chair = User.objects.create_user('mth', password='x' * 10, role='chair', program=self.bsmath, college=self.cas)
+        self.bio_chair = User.objects.create_user('bio', password='x' * 10, role='chair', program=self.bsbio, college=self.cas)
+        self.ge = self.offering(self.math, self.s1a)
+        self.meeting = Meeting.objects.create(offering=self.ge, day=0, start=540, end=630, room=self.lec)
+
+    def test_requesting_chair_cannot_assign_and_sees_no_cas_faculty(self):
+        self.assertEqual(self.ge.requested_college, self.cas)
+        self.client.force_login(self.cpe_chair)
+        r = self.client.get('/loading/')
+        self.assertContains(r, 'Requested from CAS')
+        self.assertNotContains(r, 'DR. ANA M. CRUZ')
+        self.client.post(f'/classes/{self.ge.pk}/action/', {'action': 'assign', 'instructor': self.prof.pk})
+        self.client.post(f'/classes/{self.ge.pk}/action/', {'action': 'assign', 'instructor': self.a.pk})
+        self.ge.refresh_from_db()
+        self.assertIsNone(self.ge.instructor)
+        self.assertContains(self.client.get('/requests/'), 'No requests waiting')   # their inbox is COE's, not CAS's
+
+    def test_cas_chair_accepts_with_own_free_faculty_and_meetings_lock(self):
+        other = self.offering(self.dsa, self.s1b, instructor=self.busy_prof)
+        Meeting.objects.create(offering=other, day=0, start=540, end=630, room=self.lab)
+        self.client.force_login(self.math_chair)
+        r = self.client.get('/requests/')
+        self.assertContains(r, 'Math 112')
+        self.assertNotContains(r, 'MS. CARLA P. DIAZ')       # another program's faculty is not offered
+        self.client.post('/requests/', {'action': 'accept', 'offering': self.ge.pk, 'instructor': self.bio_prof.pk})
+        self.client.post('/requests/', {'action': 'accept', 'offering': self.ge.pk, 'instructor': self.busy_prof.pk})
+        self.ge.refresh_from_db()
+        self.assertIsNone(self.ge.instructor)                  # other program's / busy teacher refused
+        self.client.post('/requests/', {'action': 'accept', 'offering': self.ge.pk, 'instructor': self.prof.pk,
+                                        'category': 'cto'})
+        self.ge.refresh_from_db()
+        self.meeting.refresh_from_db()
+        self.assertEqual(self.ge.instructor, self.prof)
+        self.assertEqual(self.ge.category, 'cto')
+        self.assertTrue(self.meeting.locked)
+
+        self.client.force_login(self.bio_chair)                # another CAS chair cannot release it
+        self.client.post('/requests/', {'action': 'release', 'offering': self.ge.pk})
+        self.ge.refresh_from_db()
+        self.assertEqual(self.ge.instructor, self.prof)
+        self.client.force_login(self.math_chair)
+        self.client.post('/requests/', {'action': 'release', 'offering': self.ge.pk})
+        self.ge.refresh_from_db()
+        self.assertIsNone(self.ge.instructor)
+
+    def test_coe_chair_cannot_accept_cas_requests(self):
+        self.client.force_login(self.cpe_chair)
+        self.client.post('/requests/', {'action': 'accept', 'offering': self.ge.pk, 'instructor': self.a.pk})
+        self.ge.refresh_from_db()
+        self.assertIsNone(self.ge.instructor)
+
+    def test_curriculum_shows_instructor_column(self):
+        self.offering(self.dsa, self.s1a, instructor=self.a)
+        self.client.force_login(self.cpe_chair)
+        r = self.client.get('/courses/')
+        self.assertContains(r, 'Instructor')
+        self.assertContains(r, 'ASGAR')
+        self.assertContains(r, 'Instructor from CAS')
+
+
+class AdminSettingsTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user('root', password='x' * 10, role='admin')
+        self.chair = User.objects.create_user('cpe', password='x' * 10, role='chair', program=self.p, college=self.coe)
+        self.client.force_login(self.admin)
+
+    def test_priority_rooms_are_set_in_program_settings(self):
+        bsee = Program.objects.create(code='BSEE', name='BS Electrical Engineering', college=self.coe)
+        self.lab.in_charge = bsee
+        self.lab.save()
+        r = self.client.post(f'/manage/programs/{self.p.pk}/', {
+            'college': self.coe.pk, 'code': 'BSCPE', 'name': self.p.name, 'section_prefix': '',
+            'priority_rooms': [self.lec.pk, self.lab.pk]})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(set(Room.objects.filter(in_charge=self.p)), {self.lec, self.lab})
+        self.client.post(f'/manage/programs/{self.p.pk}/', {
+            'college': self.coe.pk, 'code': 'BSCPE', 'name': self.p.name, 'section_prefix': '',
+            'priority_rooms': [self.lab.pk]})
+        self.assertEqual(list(Room.objects.filter(in_charge=self.p)), [self.lab])
+        self.assertIn('EB 204', self.client.get('/rooms/').content.decode())
+
+    def test_admin_sets_chair_password(self):
+        url = f'/manage/accounts/{self.chair.pk}/'
+        self.client.post(url, {'action': 'password', 'password': 'short', 'password2': 'short'})
+        self.client.post(url, {'action': 'password', 'password': 'newpass123', 'password2': 'different1'})
+        self.chair.refresh_from_db()
+        self.assertTrue(self.chair.check_password('x' * 10))
+        self.client.post(url, {'action': 'password', 'password': 'newpass123', 'password2': 'newpass123'})
+        self.chair.refresh_from_db()
+        self.assertTrue(self.chair.check_password('newpass123'))
+
+    def test_chair_cannot_set_passwords(self):
+        self.client.force_login(self.chair)
+        self.client.post(f'/manage/accounts/{self.admin.pk}/', {'action': 'password', 'password': 'hijack1234',
+                                                                'password2': 'hijack1234'})
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.check_password('hijack1234'))
+
+    def test_loading_summary_is_alphabetical(self):
+        Faculty.objects.create(full_name='DR. ZENAIDA A. ABAD', home_program=self.p)
+        self.client.force_login(self.chair)
+        html = self.client.get('/loading/').content.decode()
+        panel = html[html.index('load-panel'):]
+        self.assertLess(panel.index('ABAD'), panel.index('ASGAR'))
+        self.assertLess(panel.index('ASGAR'), panel.index('BORJA'))
+
+
+class SuggestScheduleTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.chair = User.objects.create_user('cpe', password='x' * 10, role='chair', program=self.p, college=self.coe)
+        self.client.force_login(self.chair)
+        self.o1 = self.offering(self.math, self.s1a, instructor=self.a)
+        self.o2 = self.offering(self.math, self.s1b, instructor=self.a)
+
+    def test_suggestion_changes_nothing_until_accepted(self):
+        r = self.client.post('/schedule/suggest/', {'seconds': 5})
+        self.assertRedirects(r, '/schedule/suggest/review/', fetch_redirect_response=False)
+        self.assertEqual(Meeting.objects.count(), 0)
+        page = self.client.get('/schedule/suggest/review/').content.decode()
+        self.assertIn('Suggested schedule', page)
+        self.assertIn('Math 112', page)
+        self.assertIn('Classes with all their hours', page)
+        # accept only CPE1A
+        self.client.post('/schedule/suggest/review/', {'action': 'apply', 'offering': [self.o1.pk]})
+        self.assertTrue(Meeting.objects.filter(offering=self.o1).exists())
+        self.assertFalse(Meeting.objects.filter(offering=self.o2).exists())
+        self.assertEqual(self.o1.scheduled_minutes(), self.o1.required_minutes)
+        self.assertIsNone(self.client.session.get('schedule_proposal'))
+
+    def test_discard_and_clash_since_suggestion_is_skipped(self):
+        self.client.post('/schedule/suggest/', {'seconds': 5})
+        data = self.client.session['schedule_proposal']
+        p = next(x for x in data['placements'] if x['offering'] == self.o1.pk)
+        # meanwhile another class takes the instructor's suggested slot
+        other = self.offering(self.dsa, self.s1b, group=1, instructor=self.a)
+        Meeting.objects.create(offering=other, day=p['day'], start=p['start'], end=p['end'], room=self.lab, locked=True)
+        self.client.post('/schedule/suggest/review/', {'action': 'apply', 'offering': [self.o1.pk]})
+        clash = Meeting.objects.filter(offering=self.o1, day=p['day'], start=p['start'])
+        self.assertFalse(clash.exists())
+        self.client.post('/schedule/suggest/', {'seconds': 5})
+        self.client.post('/schedule/suggest/review/', {'action': 'discard'})
+        self.assertIsNone(self.client.session.get('schedule_proposal'))
+
+    def test_dean_cannot_suggest(self):
+        dean = User.objects.create_user('dean', password='x' * 10, role='dean', college=self.coe)
+        self.client.force_login(dean)
+        self.client.post('/schedule/suggest/', {'seconds': 5})
+        self.assertIsNone(self.client.session.get('schedule_proposal'))
+
+
+class ExistingChairEditTests(AdminSettingsTests):
+    def test_password_change_not_blocked_by_second_chair(self):
+        # Two active chairs on one program (older data): editing either one must still save.
+        other = User.objects.create_user('demo', password='x' * 10, role='chair', program=self.p, college=self.coe)
+        r = self.client.post(f'/manage/accounts/{other.pk}/', {
+            'role': 'chair', 'username': 'demo', 'full_name': 'Demo Chair', 'signatory_name': '',
+            'program': self.p.pk, 'is_active': 'on', 'password': 'brandnew123'})
+        self.assertEqual(r.status_code, 302)
+        other.refresh_from_db()
+        self.assertTrue(other.check_password('brandnew123'))
+        self.assertNotContains(self.client.get(f'/manage/accounts/{other.pk}/'), '>New program<')
+        # Moving a different chair onto an occupied program is still refused.
+        bsee = Program.objects.create(code='BSEE', name='BS Electrical Engineering', college=self.coe)
+        ee = User.objects.create_user('ee', password='x' * 10, role='chair', program=bsee, college=self.coe)
+        r = self.client.post(f'/manage/accounts/{ee.pk}/', {
+            'role': 'chair', 'username': 'ee', 'full_name': '', 'signatory_name': '',
+            'program': self.p.pk, 'is_active': 'on', 'password': ''})
+        self.assertContains(r, 'already has a chair')
+
+
+class PerClassRequestTests(CrossCollegeRequestTests):
+    """A chair with no teacher for one class asks another college from Faculty Loading (subject not marked)."""
+
+    def setUp(self):
+        super().setUp()
+        self.nstp = Course.objects.create(program=self.p, code='NSTP 2', title='NSTP', year_level=1, semester='2nd',
+                                          lec_units=3, lec_hours=3)
+        self.cls = self.offering(self.nstp, self.s1a, instructor=self.a)
+
+    def test_request_accept_and_cancel(self):
+        self.client.force_login(self.cpe_chair)
+        self.assertContains(self.client.get('/loading/'), 'Request from CAS')
+        self.client.post(f'/classes/{self.cls.pk}/action/', {'action': 'request', 'college': self.cas.pk})
+        self.cls.refresh_from_db()
+        self.assertEqual(self.cls.requested_college, self.cas)
+        self.assertIsNone(self.cls.instructor)              # own teacher cleared; CAS will assign
+        # can't request from own college
+        self.client.post(f'/classes/{self.cls.pk}/action/', {'action': 'request', 'college': self.coe.pk})
+        self.cls.refresh_from_db()
+        self.assertEqual(self.cls.request_college, self.cas)
+        # CAS chair sees and accepts it
+        self.client.force_login(self.math_chair)
+        self.assertContains(self.client.get('/requests/'), 'NSTP 2')
+        self.client.post('/requests/', {'offering': self.cls.pk, 'action': 'accept', 'instructor': self.prof.pk,
+                                        'category': 'regular'})
+        self.cls.refresh_from_db()
+        self.assertEqual(self.cls.instructor, self.prof)
+        # requester cannot cancel once accepted
+        self.client.force_login(self.cpe_chair)
+        self.client.post(f'/classes/{self.cls.pk}/action/', {'action': 'unrequest'})
+        self.cls.refresh_from_db()
+        self.assertEqual(self.cls.request_college, self.cas)
+        # after CAS releases, the requester can cancel and assign their own teacher again
+        self.client.force_login(self.math_chair)
+        self.client.post('/requests/', {'offering': self.cls.pk, 'action': 'release'})
+        self.client.force_login(self.cpe_chair)
+        self.client.post(f'/classes/{self.cls.pk}/action/', {'action': 'unrequest'})
+        self.cls.refresh_from_db()
+        self.assertIsNone(self.cls.requested_college)
+        self.assertNotIn(self.cls, list(services.incoming_requests(self.cas, self.term)))
+
+    def test_subject_marked_request_cannot_be_cancelled_per_class(self):
+        self.client.force_login(self.cpe_chair)
+        self.client.post(f'/classes/{self.ge.pk}/action/', {'action': 'unrequest'})
+        self.ge.refresh_from_db()
+        self.assertEqual(self.ge.requested_college, self.cas)
+
+
+    def test_request_from_the_instructor_dropdown(self):
+        self.client.force_login(self.cpe_chair)
+        self.client.post('/loading/', {f'instructor_{self.cls.pk}': f'req:{self.cas.pk}',
+                                       f'category_{self.cls.pk}': 'regular'})
+        self.cls.refresh_from_db()
+        self.assertEqual((self.cls.request_college, self.cls.instructor), (self.cas, None))
+        self.assertIn(self.cls, list(services.incoming_requests(self.cas, self.term)))
+        page = self.client.get('/loading/').content.decode()
+        self.assertIn(f'value="req:{self.cas.pk}" selected', page)       # still changeable while waiting
+        self.assertNotIn('DR. ANA M. CRUZ', page)                       # CAS faculty never listed
+        # own college can't be "requested"; picking an own teacher cancels the request
+        self.client.post('/loading/', {f'instructor_{self.cls.pk}': f'req:{self.coe.pk}', f'category_{self.cls.pk}': 'regular'})
+        self.cls.refresh_from_db()
+        self.assertEqual(self.cls.request_college, self.cas)
+        self.client.post('/loading/', {f'instructor_{self.cls.pk}': str(self.a.pk), f'category_{self.cls.pk}': 'regular'})
+        self.cls.refresh_from_db()
+        self.assertEqual((self.cls.request_college, self.cls.instructor), (None, self.a))

@@ -71,7 +71,12 @@ def meeting_items(meetings, view, block_text, editable=False, visible=None):
     out = []
     for m in meetings:
         o = m.offering
-        if visible is not None and o.section.program_id not in visible:
+        # Hidden unless it is a viewable program's class, or taught by one of that program's faculty
+        # (e.g. a CAS teacher assigned to a requested GE class of a COE section).
+        mine = o.section.program_id in visible if visible is not None else True
+        if not mine and o.instructor_id and o.instructor.home_program_id in visible:
+            mine = True
+        if not mine:
             out.append({
                 'id': None, 'day': m.day, 'start': m.start, 'end': m.end,
                 'lines': ['In use', o.section.program.code], 'color': 'stone', 'locked': False, 'note': '',

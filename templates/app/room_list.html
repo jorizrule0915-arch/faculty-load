@@ -2,30 +2,41 @@
 {% block title %}Rooms{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Rooms</h1><p>Shared by every program. Rooms in a college's own building are preferred for that college; other programs may use them when free.</p></div>
+  <div><h1>Rooms</h1><p>Grouped by college. Each program's priority rooms come first for that program; shared rooms are open to the whole college. Any program may use a free room.</p></div>
   <div class="actions">
     <a class="btn" href="{% url 'export_all' 'room' %}?fmt=xlsx">Rooms used by {{ cur_program.code }} · Excel</a>
     <a class="btn" href="{% url 'export_all' 'room' %}?fmt=pdf">PDF</a>
   </div>
 </div>
 <div class="split">
+  <div class="stack">
+  {% for g in groups %}
   <div class="card">
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Room</th><th>Building</th><th>Type</th><th class="r">Seats</th><th>In-charge</th><th>Use this term</th><th></th></tr></thead>
+    <div class="card-head">
+      <h2>{% if g.college %}{{ g.college.code }} <span class="muted" style="font-weight:400">{{ g.college.name }}</span>{% else %}Other rooms{% endif %}</h2>
+      <span class="faint">{{ g.n }} room{{ g.n|pluralize }} · {{ g.hours|floatformat:"-1" }} h used this term</span>
+    </div>
+    <div class="table-wrap"><table class="table rooms-table">
+      <colgroup><col style="width:130px"><col style="width:110px"><col style="width:70px"><col><col style="width:170px"></colgroup>
+      <thead><tr><th>Room</th><th>Type</th><th class="r">Seats</th><th>Use this term</th><th></th></tr></thead>
       <tbody>
-      {% for row in rows %}
+      {% for part in g.parts %}
+        <tr class="group-row"><td colspan="5">{{ part.title }}{% if part.program == cur_program.code %} <span class="badge badge-green">yours</span>{% endif %}</td></tr>
+        {% for row in part.rows %}
         <tr>
           <td><a href="{% url 'room_util' row.r.pk %}"><b>{{ row.r.code }}</b></a>{% if not row.r.is_active %} <span class="badge">inactive</span>{% endif %}</td>
-          <td>{{ row.r.building.code|default:"—" }}{% if row.r.building.college %} <span class="faint">· {{ row.r.building.college.code }}</span>{% endif %}</td>
           <td>{% if row.r.is_lab %}<span class="badge badge-blue">Laboratory</span>{% else %}<span class="badge">Lecture</span>{% endif %}</td>
           <td class="r num">{{ row.r.capacity|default:"—" }}</td>
-          <td>{{ row.r.in_charge.code|default:"—" }}</td>
-          <td style="min-width:150px"><div class="row"><div class="bar" style="flex:1"><i style="width:{{ row.pct }}%"></i></div><span class="faint num">{{ row.hours|floatformat:"-1" }} h</span></div></td>
+          <td><div class="row"><div class="bar" style="flex:1"><i style="width:{{ row.pct }}%"></i></div><span class="faint num" style="min-width:44px;text-align:right">{{ row.hours|floatformat:"-1" }} h</span></div></td>
           <td class="r"><a class="btn btn-sm" href="{% url 'room_util' row.r.pk %}">Utilization</a>{% if can_manage %} <a class="btn btn-sm btn-ghost" href="{% url 'room_edit' row.r.pk %}">Edit</a>{% endif %}</td>
         </tr>
-      {% empty %}<tr><td colspan="7" class="empty">No rooms yet.</td></tr>{% endfor %}
+        {% endfor %}
+      {% endfor %}
       </tbody>
     </table></div>
+  </div>
+  {% empty %}<div class="card"><div class="empty">No rooms yet.</div></div>{% endfor %}
+  {% if user.is_system_admin %}<p class="muted" style="margin:0">Priority rooms are set per program: <b>Programs &amp; Accounts → Edit</b> next to the program.</p>{% endif %}
   </div>
   {% if form %}
   <div class="stack">

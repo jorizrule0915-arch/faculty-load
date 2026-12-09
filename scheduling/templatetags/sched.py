@@ -28,3 +28,17 @@ def hours(minutes):
 @register.filter
 def dayname(day):
     return timegrid.DAYS[int(day)]
+
+
+@register.simple_tag
+def static_if_exists(*paths):
+    """URL of the first static file that exists, or '' (so an optional image never breaks a page or the build)."""
+    from django.contrib.staticfiles import finders
+    from django.contrib.staticfiles.storage import staticfiles_storage
+    for path in paths:
+        try:
+            if finders.find(path) or staticfiles_storage.exists(path):
+                return staticfiles_storage.url(path)
+        except Exception:
+            continue
+    return ''
