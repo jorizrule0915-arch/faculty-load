@@ -82,7 +82,8 @@ def reuse(program, source, target, section_ids=None):
     for o in src_offerings:
         course, section = o.course, section_map[o.section_id]
         label = f'{course.code} {section.code}{o.group or ""}'
-        if course.year_level != section.year_level or course.semester != target.semester:
+        if (course.year_level != section.year_level or course.semester != target.semester
+                or not _in_batch_curriculum(course, section, target)):
             flag('curriculum', f'{course.code} is no longer a Year {section.year_level} {target.get_semester_display()} '
                                f'course, so it was not carried over for {section.code}.', 'course_list')
             continue
@@ -169,3 +170,11 @@ def reuse(program, source, target, section_ids=None):
     sched.setup_choice, sched.reused_from, sched.reuse_report, sched.report_dismissed = 'reused', source, report, False
     sched.save()
     return report
+
+
+def _in_batch_curriculum(course, section, term):
+    """False when the course belongs to a different curriculum than this batch follows."""
+    from academics.models import curriculum_year
+    if course.effective_year is None:
+        return True
+    return course.effective_year == curriculum_year(section.program, section.year_level, term.school_year)

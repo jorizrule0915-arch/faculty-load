@@ -337,7 +337,9 @@ def suggest_categories(faculty, term, program):
 def generate_offerings(section, exclude_courses=()):
     """Create the classes a section takes this term from the curriculum. Existing ones are kept."""
     created = 0
-    courses = (section.program.courses.filter(year_level=section.year_level, semester=section.term.semester)
+    from academics.models import curriculum_courses
+    courses = (curriculum_courses(section.program, section.year_level, section.term.semester,
+                                  section.term.school_year)
                .exclude(pk__in=list(exclude_courses)))
     for course in courses:
         groups = course.lab_groups if course.lab_hours and course.lab_groups > 1 else 1

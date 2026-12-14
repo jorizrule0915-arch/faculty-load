@@ -3,7 +3,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Max, Prefetch, Q
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -85,9 +85,17 @@ def term_create(request):
         return back(request)
     form = TermForm(request.POST)
     if form.is_valid():
-        term = form.save()
+        d = form.cleaned_data
+        term = Term.objects.filter(school_year=d['school_year'], semester=d['semester']).first()
+        if term:
+            if d.get('is_current') and not term.is_current:
+                term.is_current = True
+                term.save()
+            messages.info(request, f'{term} already exists, so it is now open.')
+        else:
+            term = form.save()
+            messages.success(request, f'Term {term} added and opened.')
         request.session['term_id'] = term.pk
-        messages.success(request, f'Term {term} added.')
     else:
         messages.error(request, 'Could not add term: ' + '; '.join(e for errs in form.errors.values() for e in errs))
     return back(request)
@@ -266,7 +274,17 @@ def course_list(request):
         courses = courses.filter(year_level=year)
     if sem:
         courses = courses.filter(semester=sem)
-    form = CourseForm(initial={'semester': request.term.semester}) if request.can_manage else None
+    curricula = _curricula(program, request.term)
+    cur = request.GET.get('cur', '')
+    if cur == 'all':
+        pass
+    elif cur.isdigit():
+        courses = courses.filter(effective_year=int(cur))
+    elif curricula and not cur:  # default: the newest curriculum
+        cur = str(curricula[0]['year'])
+        courses = courses.filter(effective_year=curricula[0]['year'])
+    form = CourseForm(initial={'semester': request.term.semester,
+                               'effective_year': cur if cur.isdigit() else None}) if request.can_manage else None
     if request.method == 'POST' and request.can_manage:
         form = CourseForm(request.POST)
         if form.is_valid():
@@ -279,7 +297,25 @@ def course_list(request):
             except IntegrityError:
                 form.add_error('code', 'This course already exists in this curriculum.')
     return render(request, 'app/course_list.html', {'courses': courses, 'form': form, 'year': year, 'sem': sem,
+                                                    'curricula': curricula, 'cur': cur,
                                                     'teachers': services.course_instructors(program, request.term)})
+
+
+def _curricula(program, term):
+    """The program's dated curricula, newest first, with the year levels that follow each one this term."""
+    from academics.models import curriculum_year
+    rows = {}
+    for y, label in (program.courses.exclude(effective_year=None)
+                     .values_list('effective_year', 'curriculum').distinct()):
+        rows.setdefault(y, {'year': y, 'label': label or f'{y} curriculum', 'levels': []})
+    if not rows:
+        return []
+    top = program.courses.aggregate(m=Max('year_level'))['m'] or 4
+    for level in range(1, max(top, 4) + 1):
+        y = curriculum_year(program, level, term.school_year)
+        if y in rows:
+            rows[y]['levels'].append(level)
+    return sorted(rows.values(), key=lambda r: -r['year'])
 
 
 @scoped
@@ -567,9 +603,17 @@ def schedule(request):
         m.mine = m.offering.section.program_id == program.pk
     items = gridmod.meeting_items(meetings, view, services.block_text, editable=request.can_edit,
                                   visible=services.visible_program_ids(request.user))
+    # A waiting "Suggest schedule" result is drawn on the grid as faded blocks the chair can accept one by one.
+    ghosts, moving, n_suggested = [], set(), 0
+    if request.can_edit:
+        from . import proposal
+        waiting = proposal.load(request)
+        if waiting:
+            ghosts, moving, n_suggested = proposal.preview(waiting, view, target)
     for it, m in zip(items, meetings):
         it['editable'] = request.can_edit and m.mine
         it['foreign'] = not m.mine
+        it['moving'] = m.pk in moving
     offerings = list(program_offerings(program, term).prefetch_related('meetings'))
     pending = [o for o in offerings if not o.is_combined_child and o.scheduled_minutes() < o.required_minutes]
     for o in pending:
@@ -584,7 +628,8 @@ def schedule(request):
     last_run = SolverRun.objects.filter(program=program, term=term).first()
     return render(request, 'app/schedule.html', {
         'view': view, 'target': target, 'sections': sections, 'faculty': faculty, 'rooms': rooms,
-        'grid': gridmod.build(items), 'pending': pending, 'relevant': relevant,
+        'grid': gridmod.build(items + ghosts), 'pending': pending, 'relevant': relevant,
+        'n_suggested': n_suggested, 'n_ghosts': len(ghosts),
         'meeting_form': MeetingForm(offerings=program_offerings(program, term)),
         'last_run': last_run, 'conflicts': services.term_conflicts(term, program),
         'time_choices': timegrid.time_choices(), 'days': timegrid.DAY_CHOICES,
@@ -686,7 +731,14 @@ def suggest_schedule(request):
         messages.info(request, 'Every class is locked or already complete; there is nothing to suggest.')
         proposal.discard(request)
         return back(request, 'schedule')
-    return redirect('suggest_review')
+    n = len(proposal.changed_ids(data))
+    if not n:
+        proposal.discard(request)
+        messages.success(request, 'The suggestion matches your current timetable; nothing would change.')
+    else:
+        messages.info(request, f'Suggestion ready: {n} class(es) would change. The faded blocks show where the '
+                               f'scheduler would put them. Click one to accept it, or accept all.')
+    return back(request, 'schedule')
 
 
 @scoped
@@ -698,20 +750,26 @@ def suggest_review(request):
         messages.info(request, 'No suggestion waiting. Click "Suggest schedule" on the Class Program page.')
         return redirect('schedule')
     if request.method == 'POST':
+        done = request.POST.get('next') or ''
+        if not done.startswith('/') or done.startswith('//'):
+            done = 'schedule'   # only pages of this site
         if request.POST.get('action') == 'discard':
             proposal.discard(request)
             messages.success(request, 'Suggestion discarded. Your timetable was not changed.')
-            return redirect('schedule')
-        ids = [int(v) for v in request.POST.getlist('offering') if v.isdigit()]
+            return redirect(done)
+        if request.POST.get('action') == 'apply_all':
+            ids = proposal.changed_ids(data)
+        else:
+            ids = [int(v) for v in request.POST.getlist('offering') if v.isdigit()]
         if not ids:
             messages.error(request, 'Tick at least one class to accept.')
             return redirect('suggest_review')
         n, placed, skipped = proposal.apply(request, data, ids)
-        proposal.discard(request)
+        proposal.forget(request, data, ids)
         messages.success(request, f'Accepted the suggestion for {n} class(es): {placed} block(s) placed.')
         for line in skipped[:8]:
             messages.warning(request, f'Skipped (timetable changed since the suggestion) — {line}')
-        return redirect('schedule')
+        return redirect(done)
     rows, summary = proposal.review(request, data)
     return render(request, 'app/suggest_review.html', {
         'data': data, 'rows': rows, 'summary': summary,

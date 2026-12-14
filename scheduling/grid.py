@@ -49,7 +49,8 @@ def build(items, days=6, show_bands=True):
             cells[first][d] = {
                 'rowspan': span,
                 'items': c['items'],
-                'conflict': len([i for i in c['items'] if i.get('kind') != 'band']) > 1,
+                # suggested (ghost) blocks and the blocks they would replace are previews, never conflicts
+                'conflict': len([i for i in c['items'] if i.get('kind') not in ('band', 'ghost') and not i.get('moving')]) > 1,
                 'band': all(i.get('kind') == 'band' for i in c['items']),
             }
             for k in range(first + 1, min(first + span, n)):

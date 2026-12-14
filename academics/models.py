@@ -164,7 +164,12 @@ class Course(models.Model):
     SEMESTER_CHOICES = [('1st', '1st Semester'), ('2nd', '2nd Semester'), ('summer', 'Summer')]
 
     program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name='courses')
-    curriculum = models.CharField(max_length=60, blank=True, help_text='Curriculum label, e.g. 2023 curriculum')
+    curriculum = models.CharField(max_length=60, blank=True, help_text='Curriculum label, e.g. 2025 Curricula')
+    effective_year = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name='First used by freshmen of A.Y.',
+        help_text='Start year of the school year whose freshmen first use this curriculum, e.g. 2026 for '
+                  'A.Y. 2026-2027. Older batches keep their own curriculum until they graduate. '
+                  'Leave blank if the course applies to every batch.')
     code = models.CharField(max_length=30, help_text='e.g. IT 101, CpE 263')
     title = models.CharField(max_length=200)
     nf_code = models.CharField(max_length=20, blank=True, help_text='NF code printed beside the title, e.g. 542202')
@@ -200,6 +205,33 @@ class Course(models.Model):
     def clean(self):
         if self.lec_hours == 0 and self.lab_hours == 0:
             raise ValidationError('A course needs lecture or laboratory hours.')
+
+
+def curriculum_year(program, year_level, school_year):
+    """Which curriculum (its effective_year) a batch follows.
+
+    A Year N section in A.Y. S entered as freshmen in S-(N-1); it follows the newest curriculum that had
+    started by then. E.g. with 2022 and 2026 curricula, in A.Y. 2027-2028 Year 1-2 use 2026, Year 3-4 use 2022.
+    Returns None when the program has no dated curricula (then every course applies).
+    """
+    years = sorted(set(program.courses.exclude(effective_year=None).values_list('effective_year', flat=True)))
+    if not years:
+        return None
+    try:
+        entered = int(str(school_year)[:4]) - (int(year_level) - 1)
+    except ValueError:
+        return years[-1]
+    started = [y for y in years if y <= entered]
+    return started[-1] if started else years[0]
+
+
+def curriculum_courses(program, year_level, semester, school_year):
+    """The courses a Year N section takes in this semester, from the curriculum its batch follows."""
+    qs = program.courses.filter(year_level=year_level, semester=semester)
+    year = curriculum_year(program, year_level, school_year)
+    if year is not None:
+        qs = qs.filter(models.Q(effective_year=year) | models.Q(effective_year=None))
+    return qs
 
 
 class Term(models.Model):

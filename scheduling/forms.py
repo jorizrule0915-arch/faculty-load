@@ -22,11 +22,27 @@ class TermForm(StyledMixin, forms.ModelForm):
     class Meta:
         model = Term
         fields = ['school_year', 'semester', 'is_current']
-        widgets = {'school_year': forms.TextInput(attrs={'placeholder': '2025-2026', 'pattern': r'\d{4}-\d{4}'})}
+        widgets = {'school_year': forms.TextInput(attrs={'placeholder': '2026-2027'})}
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._style()
+
+    def validate_unique(self):  # an existing term is opened instead (see term_create)
+        pass
+
+    def clean_school_year(self):
+        """Accept 2026-2027, 2026 - 2027, 2026-27 or just 2026."""
+        import re
+        raw = self.cleaned_data['school_year']
+        m = re.fullmatch(r'\s*(\d{4})\s*(?:[-–/ ]\s*(\d{2}|\d{4}))?\s*', raw or '')
+        if not m:
+            raise forms.ValidationError('Write the school year like 2026-2027.')
+        start = int(m.group(1))
+        end = m.group(2)
+        if end and int(end[-2:]) != (start + 1) % 100:
+            raise forms.ValidationError(f'A school year runs one year, e.g. {start}-{start + 1}.')
+        return f'{start}-{start + 1}'
 
 
 class FacultyForm(StyledMixin, forms.ModelForm):
@@ -79,7 +95,7 @@ class FacultyBlockForm(StyledMixin, forms.ModelForm):
 class CourseForm(StyledMixin, forms.ModelForm):
     class Meta:
         model = Course
-        fields = ['code', 'title', 'nf_code', 'curriculum', 'year_level', 'semester', 'lec_units', 'lab_units',
+        fields = ['code', 'title', 'nf_code', 'curriculum', 'effective_year', 'year_level', 'semester', 'lec_units', 'lab_units',
                   'lec_hours', 'lab_hours', 'lab_groups', 'is_major', 'needs_room', 'service_college']
 
     def __init__(self, *a, **kw):

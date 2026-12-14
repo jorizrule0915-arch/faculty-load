@@ -135,3 +135,81 @@ def apply(request, data, offering_ids):
                                    note=('Suggested schedule, accepted by the program chair. ' + p['note'])[:300])
             placed += 1
     return len(offerings), placed, skipped
+
+
+# --------------------------------------------------------------------------- on-grid preview
+
+def _changed(data):
+    """{offering pk: [suggested placements]} for classes whose timetable the suggestion would change."""
+    scope = set(data['scope'])
+    proposed = defaultdict(list)
+    for p in data['placements']:
+        proposed[p['offering']].append(p)
+    now, kept = defaultdict(list), defaultdict(list)
+    for m in Meeting.objects.filter(offering_id__in=scope):
+        b = (m.day, m.start, m.end, m.room_id)
+        now[m.offering_id].append(b)
+        if m.locked:
+            kept[m.offering_id].append(b)
+    out = {}
+    for pk, ps in proposed.items():
+        after = kept[pk] + [(p['day'], p['start'], p['end'], p['room']) for p in ps]
+        if sorted(after) != sorted(now[pk]):
+            out[pk] = ps
+    return out
+
+
+def preview(data, view, target):
+    """Faded "suggested" blocks for the timetable on screen, plus the meetings they would replace.
+
+    Returns (ghost items for grid.build, ids of current meetings that would move, number of changed classes)."""
+    from types import SimpleNamespace
+    from .grid import color_for
+    changed = _changed(data)
+    if not changed or target is None:
+        return [], set(), len(changed)
+    offerings = {o.pk: o for o in ClassOffering.objects.filter(pk__in=changed)
+                 .select_related('course', 'section__program', 'instructor').prefetch_related('combined__section')}
+    rooms = {r.pk: r for r in Room.objects.filter(pk__in={p['room'] for ps in changed.values() for p in ps if p['room']})}
+
+    def shown(o, room_pk):
+        if view == 'faculty':
+            return o.instructor_id == target.pk
+        if view == 'room':
+            return room_pk == target.pk
+        return any(s == target.pk for s, _ in o.member_keys())
+
+    ghosts = []
+    for pk, ps in changed.items():
+        o = offerings.get(pk)
+        if not o:
+            continue
+        for p in ps:
+            if not shown(o, p['room']):
+                continue
+            room = rooms.get(p['room'])
+            fake = SimpleNamespace(offering=o, room=room, room_id=room.pk if room else None)
+            ghosts.append({
+                'id': None, 'offering': pk, 'day': p['day'], 'start': p['start'], 'end': p['end'],
+                'lines': [l for l in services.block_text(fake, view) if l], 'color': color_for(o.course.code),
+                'kind': 'ghost', 'note': p.get('note', ''), 'label': f'{o.course.code} {o.section_label}',
+                'time': timegrid.fmt_range(p['start'], p['end']),
+            })
+    moving = set(Meeting.objects.filter(offering_id__in=changed, locked=False).values_list('pk', flat=True))
+    return ghosts, moving, len(changed)
+
+
+def changed_ids(data):
+    return list(_changed(data))
+
+
+def forget(request, data, offering_ids):
+    """Drop accepted classes from the waiting suggestion; discard it once nothing is left to change."""
+    done = set(offering_ids)
+    data['scope'] = [pk for pk in data['scope'] if pk not in done]
+    data['placements'] = [p for p in data['placements'] if p['offering'] not in done]
+    if _changed(data):
+        request.session[SESSION_KEY] = data
+        request.session.modified = True
+    else:
+        discard(request)

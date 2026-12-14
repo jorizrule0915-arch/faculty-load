@@ -4,6 +4,10 @@
 <div class="page-head">
   <div><h1>Curriculum courses</h1><p>{{ cur_program.code }} courses. New sections take their classes from this list.</p></div>
   <form method="get" class="actions">
+    {% if curricula %}<select name="cur" class="input input-sm" style="width:auto" onchange="this.form.submit()">
+      {% for k in curricula %}<option value="{{ k.year }}" {% if cur == k.year|stringformat:"d" %}selected{% endif %}>{{ k.label }}{% if forloop.first %} (new){% endif %}</option>{% endfor %}
+      <option value="all" {% if cur == 'all' %}selected{% endif %}>All curricula</option>
+    </select>{% endif %}
     <select name="year" class="input input-sm" style="width:auto" onchange="this.form.submit()">
       <option value="">All years</option>{% for y in "12345" %}<option value="{{ y }}" {% if year == y %}selected{% endif %}>Year {{ y }}</option>{% endfor %}
     </select>
@@ -12,16 +16,23 @@
     </select>
   </form>
 </div>
+{% if curricula|length > 1 %}
+<div class="cur-note">
+  <b>{{ cur_term.form_label }}:</b>
+  {% for k in curricula %}{% if k.levels %}<span>Year {% for l in k.levels %}{{ l }}{% if not forloop.last %}, {% endif %}{% endfor %} → <b>{{ k.label }}</b></span>{% endif %}{% endfor %}
+  <span class="faint">Each batch keeps the curriculum it started with until it graduates.</span>
+</div>
+{% endif %}
 <div class="split">
   <div class="card">
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th><th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th>Instructor</th><th></th></tr></thead>
+      <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th>{% if cur == 'all' %}<th>Curriculum</th>{% endif %}<th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th>Instructor</th><th></th></tr></thead>
       <tbody>
       {% for c in courses %}
         <tr>
           <td><b>{{ c.code }}</b>{% if not c.is_major %} <span class="badge">minor</span>{% endif %}</td>
           <td>{{ c.title }}{% if c.nf_code %} <span class="faint">({{ c.nf_code }})</span>{% endif %}</td>
-          <td class="c">{{ c.year_level }}</td><td class="c">{{ c.semester }}</td>
+          <td class="c">{{ c.year_level }}</td><td class="c">{{ c.semester }}</td>{% if cur == 'all' %}<td class="faint">{{ c.curriculum }}</td>{% endif %}
           <td class="c num">{{ c.units|floatformat:"-1" }}</td>
           <td class="c num">{{ c.lec_hours|floatformat:"-1" }}</td>
           <td class="c num">{{ c.lab_hours|floatformat:"-1" }}</td>
@@ -50,6 +61,7 @@
         <label class="field"><span>Semester</span>{{ form.semester }}</label>
         <label class="field"><span>Curriculum</span>{{ form.curriculum }}</label>
       </div>
+      <label class="field"><span>First used by freshmen of A.Y.</span>{{ form.effective_year }}<div class="help">e.g. 2026 for the curriculum that starts in A.Y. 2026-2027.</div></label>
       <div class="grid-2" style="gap:10px">
         <label class="field"><span>Lecture units</span>{{ form.lec_units }}</label>
         <label class="field"><span>Lab units</span>{{ form.lab_units }}</label>

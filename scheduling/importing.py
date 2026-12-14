@@ -3,6 +3,7 @@
 Each kind has a downloadable template (headers + one example row). Upload is an upsert:
 existing rows (same course code / same faculty name in the program) are updated, new ones added.
 """
+import re
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
@@ -30,7 +31,8 @@ COURSE_COLUMNS = [
     ('Major', False, 'Y or N (blank = Y)', 'Y'),
     ('Needs room', False, 'N for NSTP / PE fields printed as TBA (blank = Y)', 'Y'),
     ('NF code', False, 'Optional', None),
-    ('Curriculum', False, 'Optional label, e.g. 2023 curriculum', None),
+    ('Curriculum', False, 'Optional label, e.g. 2025 Curricula', None),
+    ('Used from A.Y.', False, 'Year its first freshmen started, e.g. 2026 for A.Y. 2026-2027 (blank = every batch)', None),
     ('Instructor from', False, 'College code if another college provides the instructor, e.g. CAS for GE subjects (blank = own faculty)', None),
 ]
 
@@ -180,6 +182,11 @@ def import_courses(fileobj, program):
             else:
                 values['service_college'] = None
             curriculum = _norm(d.get('Curriculum'))
+            eff = _norm(d.get('Used from A.Y.'))
+            if eff:
+                if not re.match(r'^(19|20)\d\d', eff):
+                    raise ValueError(f'"Used from A.Y." "{eff}" must be a year, e.g. 2026')
+                values['effective_year'] = int(eff[:4])
             _, created = Course.objects.update_or_create(program=program, curriculum=curriculum, code=code,
                                                          defaults=values)
             res.created += created

@@ -18,6 +18,12 @@ PROGRAMS = [
     ('COE', 'BSMINE', 'Bachelor of Science in Mining Engineering', 'MINE', 'mining em mine'),
     ('COE', 'BSGE', 'Bachelor of Science in Geodetic Engineering', 'GE', 'geodetic ge surveying'),
     ('COE', 'BSIE', 'Bachelor of Science in Industrial Engineering', 'IE', 'industrial ie'),
+    ('COE', 'BET-EET', 'Bachelor of Engineering Technology major in Electrical Technology', 'EET', 'bet electrical technology beet eet'),
+    ('COE', 'BET-ECT', 'Bachelor of Engineering Technology major in Electronics Technology', 'ECT', 'bet electronics technology bexet ect'),
+    ('COE', 'BET-MET-AT', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, Track: Automotive Technology', 'METAT', 'bet automotive baet met'),
+    ('COE', 'BET-MET-MT', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, Track: Mechanical Technology', 'METMT', 'bet mechanical bmet machining met'),
+    ('COE', 'BET-MET-ART', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, Track: Air-conditioning and Refrigeration Technology', 'METART', 'bet refrigeration aircon hvacr rac met'),
+    ('COE', 'BET-MET-WAFT', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, Track: Welding and Fabrication Technology', 'METWAFT', 'bet welding fabrication waft met'),
     # College of Computing and Information Sciences
     ('CCIS', 'BSIT', 'Bachelor of Science in Information Technology', 'IT', 'it infotech information technology'),
     ('CCIS', 'BSCS', 'Bachelor of Science in Computer Science', 'CS', 'cs comsci compsci computer science'),

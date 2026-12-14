@@ -568,17 +568,31 @@ class SuggestScheduleTests(Base):
 
     def test_suggestion_changes_nothing_until_accepted(self):
         r = self.client.post('/schedule/suggest/', {'seconds': 5})
-        self.assertRedirects(r, '/schedule/suggest/review/', fetch_redirect_response=False)
+        self.assertRedirects(r, '/schedule/', fetch_redirect_response=False)
         self.assertEqual(Meeting.objects.count(), 0)
         page = self.client.get('/schedule/suggest/review/').content.decode()
         self.assertIn('Suggested schedule', page)
         self.assertIn('Math 112', page)
         self.assertIn('Classes with all their hours', page)
-        # accept only CPE1A
-        self.client.post('/schedule/suggest/review/', {'action': 'apply', 'offering': [self.o1.pk]})
+        # the class program grid shows the suggestion as faded blocks of the section on screen only
+        board = self.client.get(f'/schedule/?view=section&id={self.s1a.pk}')
+        self.assertContains(board, f'data-ghost="{self.o1.pk}"')
+        self.assertNotContains(board, f'data-ghost="{self.o2.pk}"')
+        self.assertContains(board, '2 classes would change')
+        self.assertNotContains(board, 'CONFLICT')
+        # accept only CPE1A (clicking its faded block); the CPE1B suggestion stays waiting
+        r = self.client.post('/schedule/suggest/review/', {'action': 'apply', 'offering': [self.o1.pk],
+                                                           'next': f'/schedule/?view=section&id={self.s1a.pk}'})
+        self.assertRedirects(r, f'/schedule/?view=section&id={self.s1a.pk}', fetch_redirect_response=False)
         self.assertTrue(Meeting.objects.filter(offering=self.o1).exists())
         self.assertFalse(Meeting.objects.filter(offering=self.o2).exists())
         self.assertEqual(self.o1.scheduled_minutes(), self.o1.required_minutes)
+        board = self.client.get(f'/schedule/?view=section&id={self.s1b.pk}')
+        self.assertContains(board, f'data-ghost="{self.o2.pk}"')
+        self.assertContains(board, '1 class would change')
+        # accept the rest at once; the suggestion is then used up
+        self.client.post('/schedule/suggest/review/', {'action': 'apply_all', 'next': 'https://evil.example/'})
+        self.assertEqual(self.o2.scheduled_minutes(), self.o2.required_minutes)
         self.assertIsNone(self.client.session.get('schedule_proposal'))
 
     def test_discard_and_clash_since_suggestion_is_skipped(self):
@@ -687,3 +701,81 @@ class PerClassRequestTests(CrossCollegeRequestTests):
         self.client.post('/loading/', {f'instructor_{self.cls.pk}': str(self.a.pk), f'category_{self.cls.pk}': 'regular'})
         self.cls.refresh_from_db()
         self.assertEqual((self.cls.request_college, self.cls.instructor), (None, self.a))
+
+
+class CurriculumTransitionTests(Base):
+    """2026 curriculum starts with the A.Y. 2026-2027 freshmen; older batches keep the 2022 one."""
+
+    def setUp(self):
+        super().setUp()
+        from academics.models import curriculum_year
+        self.cy = curriculum_year
+        for y in (1, 2, 3, 4):
+            Course.objects.create(program=self.p, code=f'OLD {y}', title='Old', year_level=y, semester='1st',
+                                  lec_units=3, lec_hours=3, curriculum='2022 Curricula', effective_year=2022)
+            Course.objects.create(program=self.p, code=f'NEW {y}', title='New', year_level=y, semester='1st',
+                                  lec_units=3, lec_hours=3, curriculum='2025 Curricula', effective_year=2026)
+
+    def test_year_by_year_rollout(self):
+        expected = {
+            '2025-2026': [2022, 2022, 2022, 2022],
+            '2026-2027': [2026, 2022, 2022, 2022],
+            '2027-2028': [2026, 2026, 2022, 2022],
+            '2028-2029': [2026, 2026, 2026, 2022],
+            '2029-2030': [2026, 2026, 2026, 2026],
+        }
+        for sy, years in expected.items():
+            self.assertEqual([self.cy(self.p, y, sy) for y in (1, 2, 3, 4)], years, sy)
+
+    def test_new_sections_get_their_batch_curriculum(self):
+        term = Term.objects.create(school_year='2027-2028', semester='1st')
+        codes = {}
+        for y in (1, 2, 3, 4):
+            s = Section.objects.create(program=self.p, term=term, year_level=y, letter='A')
+            services.generate_offerings(s)
+            codes[y] = sorted(s.offerings.values_list('course__code', flat=True))
+        self.assertEqual(codes, {1: ['NEW 1'], 2: ['NEW 2'], 3: ['OLD 3'], 4: ['OLD 4']})
+
+    def test_undated_courses_apply_to_every_batch(self):
+        self.assertEqual(self.cy(Program.objects.create(code='BSX', name='X', college=self.coe), 1, '2026-2027'), None)
+        Course.objects.create(program=self.p, code='NSTP X', title='Any', year_level=1, semester='1st',
+                              lec_units=3, lec_hours=3)
+        term = Term.objects.create(school_year='2026-2027', semester='1st')
+        s = Section.objects.create(program=self.p, term=term, year_level=1, letter='A')
+        services.generate_offerings(s)
+        self.assertEqual(sorted(s.offerings.values_list('course__code', flat=True)), ['NEW 1', 'NSTP X'])
+
+
+class TermCreateTests(Base):
+    def test_admin_and_chair_can_add_terms_in_any_common_format(self):
+        admin = User.objects.create_user('adm', password='x', role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.assertContains(self.client.get('/', follow=True), '+ Term')
+        self.client.post('/terms/new/', {'school_year': '2026 - 27', 'semester': '1st'})
+        self.assertTrue(Term.objects.filter(school_year='2026-2027', semester='1st').exists())
+        r = self.client.post('/terms/new/', {'school_year': '2026-2027', 'semester': '1st'}, follow=True)
+        self.assertContains(r, 'already exists')
+        self.assertEqual(Term.objects.filter(school_year='2026-2027', semester='1st').count(), 1)
+        r = self.client.post('/terms/new/', {'school_year': '2026-2028', 'semester': '1st'}, follow=True)
+        self.assertContains(r, 'runs one year')
+
+
+class LoadCurriculumCommandTests(Base):
+    def test_official_curricula_replace_typed_in_courses(self):
+        from django.core.management import call_command
+        Course.objects.create(program=self.p, code='GE Uself', title='typed in', year_level=1, semester='2nd',
+                              lec_units=3, lec_hours=3)
+        Program.objects.create(code='BAET', name='old name', college=self.coe)
+        call_command('load_curriculum', 'BSCPE', '--sections', '2026-2027:1st', stdout=io.StringIO())
+        # typed-in course matched to the official old one (case/space-insensitive), GE taught by CAS
+        ge = Course.objects.get(program=self.p, code='GE USelf')
+        self.assertEqual((ge.effective_year, ge.title, ge.service_college), (2022, 'Understanding the Self', self.cas))
+        # engineering-specific science/math (e.g. Chemistry for Engineers) stays with the program
+        self.assertIsNone(Course.objects.get(program=self.p, code='CHEM 3').service_college)
+        self.assertFalse(Course.objects.filter(program=self.p, code='CpE 263', effective_year=None).exists())
+        self.assertTrue(Program.objects.filter(code='BET-MET-AT').exists())
+        term = Term.objects.get(school_year='2026-2027', semester='1st')
+        y1 = Section.objects.get(program=self.p, term=term, year_level=1)
+        y2 = Section.objects.get(program=self.p, term=term, year_level=2)
+        self.assertIn('CpE 101', y1.offerings.values_list('course__code', flat=True))
+        self.assertIn('CpE 164', y2.offerings.values_list('course__code', flat=True))

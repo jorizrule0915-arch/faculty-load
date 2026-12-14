@@ -13,10 +13,13 @@ Names marked  # check  were hard to read on the photo.
 # Programs that are not in academics/catalog.py (or must sit under a different college than the catalog says).
 EXTRA_PROGRAMS = {
     # code: (college, full name, section prefix)
-    'BEET': ('COE', 'Bachelor of Electrical Engineering Technology', 'BEET'),
-    'BEXET': ('COE', 'Bachelor of Electronics Engineering Technology', 'BEXET'),
-    'BAET': ('COE', 'Bachelor of Automotive Engineering Technology', 'BAET'),
-    'BMET': ('COE', 'Bachelor of Mechanical Engineering Technology', 'BMET'),
+    # BET programs (CMO 20 s. 2025) — formerly BEET, BEXET, BAET and BMET.
+    'BET-EET': ('COE', 'Bachelor of Engineering Technology major in Electrical Technology', 'EET'),
+    'BET-ECT': ('COE', 'Bachelor of Engineering Technology major in Electronics Technology', 'ECT'),
+    'BET-MET-AT': ('COE', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, '
+                          'Track: Automotive Technology', 'METAT'),
+    'BET-MET-MT': ('COE', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, '
+                          'Track: Mechanical Technology', 'METMT'),
     # CAS general-education faculty groups. Each is a "program" so its area coordinator can accept
     # "Instructor from: CAS" requests and assign its own teachers.
     'GE-MATH': ('CAS', 'GE Faculty - Mathematics', 'GEMATH'),
@@ -63,13 +66,13 @@ ROSTER = {
             ('ENGR. CATHERINE M. VERALLO', ''),  # CoE Dean
             ('ENGR. NIEL CARLO D. ASGAR', ''),
         ],
-        'BEET': [
+        'BET-EET': [
             ('ENGR. MARK MARVIN D. PAGLINAWAN', ''),  # program chair
             ('ENGR. KURT RENZEL B. ELLO', ''),  # chart lists him under "Engineering Technology"; program not stated
         ],
-        'BEXET': [('DR. AUREA M. MADELO', '')],  # program chair
-        'BAET': [('MR. JOHNNY REY A. LIBAY', '')],  # program chair
-        'BMET': [('MR. EDGARDO C. MORALES', '')],  # program chair
+        'BET-ECT': [('DR. AUREA M. MADELO', '')],  # program chair
+        'BET-MET-AT': [('MR. JOHNNY REY A. LIBAY', '')],  # program chair
+        'BET-MET-MT': [('MR. EDGARDO C. MORALES', '')],  # program chair
     },
     'CTE': {
         'BEED': [

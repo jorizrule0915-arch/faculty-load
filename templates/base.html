@@ -90,12 +90,12 @@
       {% elif cur_program %}<span class="badge badge-amber"><span class="dot"></span>Draft</span>{% endif %}
       {% if user.is_dean %}<span class="badge badge-blue">View only</span>{% endif %}
       <div class="spacer"></div>
-      {% if user.is_chair and cur_term %}
+      {% if user.is_chair or user.is_system_admin %}
       <details class="disclosure" style="position:relative">
         <summary class="btn btn-sm">+ Term</summary>
         <div class="card" style="position:absolute;right:0;top:36px;width:300px;z-index:30">
           <form method="post" action="{% url 'term_create' %}" class="card-body" style="display:grid;gap:10px">{% csrf_token %}
-            <label class="field"><span>School year</span><input name="school_year" class="input" placeholder="2026-2027" required pattern="\d{4}-\d{4}"></label>
+            <label class="field"><span>School year</span><input name="school_year" class="input" placeholder="2026-2027" required></label>
             <label class="field"><span>Semester</span><select name="semester" class="input"><option value="1st">1st Semester</option><option value="2nd">2nd Semester</option><option value="summer">Summer</option></select></label>
             <label class="row"><input type="checkbox" name="is_current" class="checkbox"> Make current term</label>
             <button class="btn btn-primary">Add term</button>

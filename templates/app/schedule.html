@@ -16,7 +16,7 @@
     </form>
     <form method="post" action="{% url 'suggest_schedule' %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Thinking…'">{% csrf_token %}
       <input type="hidden" name="seconds" value="25">
-      <button class="btn" title="Shows the best timetable it can find side by side with the current one. Nothing changes until you accept it.">
+      <button class="btn" title="Shows the best timetable it can find as faded blocks on the grid. Nothing changes until you accept it.">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
         Suggest schedule</button>
     </form>
@@ -48,6 +48,22 @@
     {% include "app/_export_buttons.html" %}
   </div>{% endif %}
 </div>
+
+{% if n_suggested %}
+<div class="suggest-bar">
+  <div class="suggest-bar-text">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+    <div><b>Suggested schedule: {{ n_suggested }} class{{ n_suggested|pluralize:"es" }} would change.</b>
+      <span>{% if n_ghosts %}The faded blocks below show where the scheduler would put them; click one to accept that class.{% else %}None of them are on this timetable — pick another {% if view == 'faculty' %}instructor{% elif view == 'room' %}room{% else %}section{% endif %} to see them.{% endif %} Nothing changes until you accept.</span></div>
+  </div>
+  <form method="post" action="{% url 'suggest_review' %}" class="row" id="suggestForm">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <a class="btn btn-sm btn-ghost" href="{% url 'suggest_review' %}">Compare in a table</a>
+    <button class="btn btn-sm" name="action" value="discard">Discard</button>
+    <button class="btn btn-sm btn-primary" name="action" value="apply_all">Accept all {{ n_suggested }}</button>
+  </form>
+</div>
+{% endif %}
 
 <div class="split">
   <div class="card"><div class="card-body" style="padding:8px">
@@ -162,6 +178,18 @@
     const start = parseInt(td.dataset.start, 10);
     open({ day: td.dataset.day, start: start, end: Math.min(start + 90, 1230) });
   }));
+  // Faded suggested blocks: accept that one class.
+  document.querySelectorAll('[data-ghost]').forEach(el => {
+    const accept = () => {
+      if (!confirm('Accept the suggested time for ' + el.dataset.label + '?\nAll its suggested blocks are placed; its current unlocked blocks are replaced.')) return;
+      const f = $('suggestForm');
+      const i = document.createElement('input'); i.type = 'hidden'; i.name = 'offering'; i.value = el.dataset.ghost; f.appendChild(i);
+      const a = document.createElement('input'); a.type = 'hidden'; a.name = 'action'; a.value = 'apply'; f.appendChild(a);
+      f.submit();
+    };
+    el.addEventListener('click', accept);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); accept(); } });
+  });
   document.querySelectorAll('[data-meeting]').forEach(el => el.addEventListener('click', () => {
     const m = data[el.dataset.meeting]; if (!m) return;
     open({ id: el.dataset.meeting, offering: m.offering, day: m.day, start: m.start, end: m.end, room: m.room, locked: m.locked, note: m.note, label: m.label });
