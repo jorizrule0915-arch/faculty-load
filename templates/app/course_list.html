@@ -24,50 +24,12 @@
 </div>
 {% endif %}
 <div class="split">
-  {% if prospectus %}
-  <div class="card prospectus">
-    <div class="pros-head">
-      <div class="pros-title">PROSPECTUS</div>
-      <div class="pros-program">{{ cur_program.name|upper }} ({{ cur_program.code }})</div>
-      {% if shown_curriculum %}<div class="pros-eff">{{ shown_curriculum.label }} · Effective: A.Y. {{ shown_curriculum.year }}-{{ shown_curriculum.year|add:1 }}</div>{% endif %}
-    </div>
-    {% for y in prospectus.years %}
-    <div class="pros-year">{{ y.label }}</div>
-    {% for s in y.sems %}
-    <div class="table-wrap"><table class="table pros-table">
-      <thead>
-        <tr class="pros-sem"><th colspan="7">{{ s.label }}</th></tr>
-        <tr><th class="pros-code">Course Code</th><th>Descriptive Title</th><th class="c">Lec</th><th class="c">Lab</th><th class="c">Units</th><th>Instructor</th><th></th></tr>
-      </thead>
-      <tbody>
-      {% for c in s.rows %}
-        <tr>
-          <td class="pros-code">{{ c.code }}</td>
-          <td>{{ c.title }}{% if not c.needs_room %} <span class="badge" title="Scheduled without a room (NSTP, PE, OJT, thesis)">no room</span>{% endif %}{% if c.lab_groups > 1 %} <span class="badge badge-blue">{{ c.lab_groups }} lab groups</span>{% endif %}</td>
-          <td class="c num">{{ c.lec_units|floatformat:"-1" }}</td>
-          <td class="c num">{{ c.lab_units|floatformat:"-1" }}</td>
-          <td class="c num">{{ c.units|floatformat:"-1" }}</td>
-          <td class="teacher-cell">{% include "app/_teachers.html" with rows=teachers|get_item:c.pk %}{% if c.service_college %}<div class="faint">Instructor from {{ c.service_college.code }}</div>{% endif %}</td>
-          <td class="r">{% if can_manage %}<a class="btn btn-sm btn-ghost" href="{% url 'course_edit' c.pk %}">Edit</a>{% endif %}</td>
-        </tr>
-      {% endfor %}
-        <tr class="pros-sub"><td></td><td class="r">Sub-Total</td><td class="c num">{{ s.lec|floatformat:"-1" }}</td><td class="c num">{{ s.lab|floatformat:"-1" }}</td><td class="c num">{{ s.units|floatformat:"-1" }}</td><td colspan="2"></td></tr>
-      </tbody>
-    </table></div>
-    {% endfor %}
-    {% endfor %}
-    {% if not year and not sem %}
-    <div class="table-wrap"><table class="table pros-table"><tbody>
-      <tr class="pros-grand"><td class="pros-code"></td><td class="r">GRAND TOTAL</td><td class="c num">{{ prospectus.grand.lec|floatformat:"-1" }}</td><td class="c num">{{ prospectus.grand.lab|floatformat:"-1" }}</td><td class="c num">{{ prospectus.grand.units|floatformat:"-1" }}</td><td colspan="2"></td></tr>
-    </tbody></table></div>
-    {% endif %}
-  </div>
-  {% else %}
   <div class="card">
     <div class="table-wrap"><table class="table">
       <thead><tr><th>Code</th><th>Title</th><th class="c">Yr</th><th class="c">Sem</th>{% if cur == 'all' %}<th>Curriculum</th>{% endif %}<th class="c">Units</th><th class="c">Lec h</th><th class="c">Lab h</th><th class="c">Lab groups</th><th>Instructor</th><th></th></tr></thead>
       <tbody>
       {% for c in courses %}
+        {% ifchanged c.year_level c.semester %}<tr class="term-row"><td colspan="11">{% if c.year_level == 1 %}1st{% elif c.year_level == 2 %}2nd{% elif c.year_level == 3 %}3rd{% else %}{{ c.year_level }}th{% endif %} Year, {% if c.semester == 'summer' %}Summer{% else %}{{ c.semester }} Sem{% endif %}</td></tr>{% endifchanged %}
         <tr>
           <td><b>{{ c.code }}</b>{% if not c.is_major %} <span class="badge">minor</span>{% endif %}</td>
           <td>{{ c.title }}{% if c.nf_code %} <span class="faint">({{ c.nf_code }})</span>{% endif %}</td>
@@ -83,7 +45,6 @@
       </tbody>
     </table></div>
   </div>
-  {% endif %}
   {% if form %}
   <div class="stack">
   {% include "app/_upload_card.html" with kind="courses" noun="courses" %}
