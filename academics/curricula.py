@@ -364,6 +364,7 @@ RENAMED = {
     'BMET': ('BET-MET-MT', 'Bachelor of Engineering Technology major in Mechanical Engineering Technology, '
                            'Track: Mechanical Technology'),
 }
+NEW_COLLEGES = {}  # code: name — colleges load_curriculum creates if missing
 NEW_PROGRAMS = {  # code: (name, college)
     'BET-MET-ART': ('Bachelor of Engineering Technology major in Mechanical Engineering Technology, '
                     'Track: Air-conditioning and Refrigeration Technology', 'COE'),
@@ -1460,3 +1461,9 @@ GE Eth | Ethics | 3 | 0
 ## 4 2nd
 WF 414 | On-the-Job Training (750 Hours) | 15 | 0 | noroom
 """)
+
+# CCIS, CBT, CAS and CTE prospectuses (they add to CURRICULA, OLD, NEW_PROGRAMS and PREFIX).
+from . import curricula_more  # noqa: E402,F401
+
+# CAAS and Graduate School prospectuses (they also add NEW_COLLEGES).
+from . import curricula_gs_caas  # noqa: E402,F401

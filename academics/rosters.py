@@ -151,7 +151,7 @@ ROSTER = {
             ('IRMALYN B. PAYMALAN, MS', 'Associate Professor IV'),
             ('DR. LOUIDA P. PATAC, PhD', 'Professor V'),  # CAS Dean
         ],
-        'ABENG': [
+        'ABEL': [
             ('DR. ANNABELLE N. DIAZ, PhD', 'Associate Professor V'),
             ('MERDOLYN C. LLOREN, MAEd', 'Assistant Professor IV'),
             ('CRISTINE P. MADELO, MAEd', 'Associate Professor II'),

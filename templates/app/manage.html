@@ -43,6 +43,11 @@
         </tbody>
       </table></div>
       {% endif %}
+      {% if c.faculty_groups %}
+      <div class="card-body faint">Faculty groups (not degree programs):
+        {% for g in c.faculty_groups %}<a href="{% url 'program_edit' g.pk %}">{{ g.name }}</a> ({{ g.n_faculty }} teachers{% with ch=g.chair %}{% if ch %}, {{ ch.display_name }}{% else %}, <a href="?chair_for={{ g.pk }}#accounts">add coordinator</a>{% endif %}{% endwith %}){% if not forloop.last %} · {% endif %}{% endfor %}
+      </div>
+      {% endif %}
     </div>
     {% endfor %}
 

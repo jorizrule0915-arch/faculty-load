@@ -125,6 +125,7 @@ class Command(BaseCommand):
             if not entry:
                 raise CommandError(f'Program {code} is not in the catalog or EXTRA_PROGRAMS.')
             name, prefix = entry['name'], entry['prefix']
-        p = Program.objects.create(college=coll, code=code, name=name, section_prefix=prefix)
+        p = Program.objects.create(college=coll, code=code, name=name, section_prefix=prefix,
+                                   is_faculty_group=code.upper().startswith('GE-'))
         log.append(f'+ program {code} ({name}) under {coll.code}')
         return p

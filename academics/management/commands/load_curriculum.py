@@ -47,24 +47,30 @@ class Command(BaseCommand):
     def handle(self, programs, sections, dry_run, **kw):
         self.cas = College.objects.filter(code='CAS').first()
         self.rename_programs()
-        codes = [c.upper() for c in programs] or list(curricula.CURRICULA)
+        known = {c.upper(): c for c in curricula.CURRICULA}  # codes may be mixed case, e.g. BHumServ
+        for c in programs:
+            if c.upper() not in known:
+                raise CommandError(f'{c} is not in academics/curricula.py')
+        codes = [known[c.upper()] for c in programs] or list(curricula.CURRICULA)
         term = self.term(sections) if sections else None
         for code in codes:
-            if code not in curricula.CURRICULA:
-                raise CommandError(f'{code} is not in academics/curricula.py')
             program = Program.objects.filter(code__iexact=code).first()
             if not program:
                 self.stdout.write(self.style.WARNING(f'{code}: program not found, skipped'))
                 continue
             self.load(program, curricula.CURRICULA[code], curricula.OLD.get(code))
             if term:
-                self.refresh_sections(program, term)
+                self.refresh_sections(program, term, curricula.CURRICULA[code])
         if dry_run:
             transaction.set_rollback(True)
             self.stdout.write('Dry run: nothing saved.')
 
     # ------------------------------------------------------------------ programs
     def rename_programs(self):
+        for code, name in curricula.NEW_COLLEGES.items():
+            if not College.objects.filter(code__iexact=code).exists():
+                College.objects.create(code=code, name=name)
+                self.stdout.write(f'Added college {code}')
         coe = College.objects.filter(code='COE').first()
         for old, (new, name) in curricula.RENAMED.items():
             p = Program.objects.filter(code__iexact=old).first()
@@ -87,11 +93,12 @@ class Command(BaseCommand):
         return term
 
     # ------------------------------------------------------------------ courses
-    def values(self, program, year, sem, row, eff, label):
+    def values(self, program, year, sem, row, eff, label, order=0):
         code, title, lec, lab, *opts = row
         lec, lab = Decimal(str(lec)), Decimal(str(lab))
         svc = self.cas if (self.cas and GE_CODE.match(code) and program.college_id != self.cas.pk) else None
-        return dict(code=code, title=title, year_level=year, semester=sem, curriculum=label, effective_year=eff,
+        return dict(code=code, title=title, year_level=year, semester=sem, sort_order=order,
+                    curriculum=label, effective_year=eff,
                     lec_units=lec, lab_units=lab, lec_hours=lec, lab_hours=lab * 3,
                     needs_room='noroom' not in opts, service_college=svc)
 
@@ -110,16 +117,22 @@ class Command(BaseCommand):
         out = []
         self.leftover = []
         # old curriculum: replaces the courses typed in before (undated, or already tagged old)
-        old_label, old_year = new['old']
-        before = program.courses.filter(Q(effective_year=None) | Q(effective_year=old_year))
+        if not new['old']:  # a new program: no older curriculum
+            old = None
+            old_label = old_year = None
+            before = program.courses.none()
+        else:
+            old_label, old_year = new['old']
+            before = program.courses.filter(Q(effective_year=None) | Q(effective_year=old_year))
         if old:
             existing = {}
             for c in before:
                 existing.setdefault(_key(c.code), c)
             counts = {'new': 0, 'updated': 0}
             for (year, sem), rows in old.items():
-                for row in rows:
-                    counts[self.upsert(program, existing, self.values(program, year, sem, row, old_year, old_label))] += 1
+                for i, row in enumerate(rows, 1):
+                    counts[self.upsert(program, existing,
+                                       self.values(program, year, sem, row, old_year, old_label, i))] += 1
             kept = []
             self.leftover = [c.pk for c in existing.values()]
             for c in existing.values():
@@ -131,16 +144,16 @@ class Command(BaseCommand):
                     c.delete()
             out.append(f'{old_label}: {counts["new"]} new, {counts["updated"]} updated'
                        + (f'; kept (has classes, not in prospectus): {", ".join(kept)}' if kept else ''))
-        else:
+        elif old_label:
             n = before.update(curriculum=old_label, effective_year=old_year)
             out.append(f'{n} existing courses tagged {old_label}')
         # new curriculum
         existing = {_key(c.code): c for c in program.courses.filter(effective_year=new['effective_year'])}
         counts = {'new': 0, 'updated': 0}
         for (year, sem), rows in new['courses'].items():
-            for row in rows:
+            for i, row in enumerate(rows, 1):
                 counts[self.upsert(program, existing,
-                                   self.values(program, year, sem, row, new['effective_year'], new['label']))] += 1
+                                   self.values(program, year, sem, row, new['effective_year'], new['label'], i))] += 1
         gone = [c.code for c in existing.values() if not c.offerings.exists()]
         program.courses.filter(pk__in=[c.pk for c in existing.values() if c.code in gone]).delete()
         out.append(f'{new["label"]}: {counts["new"]} new, {counts["updated"]} updated'
@@ -148,9 +161,12 @@ class Command(BaseCommand):
         self.stdout.write(f'{program.code}: ' + '; '.join(out))
 
     # ------------------------------------------------------------------ sections
-    def refresh_sections(self, program, term):
+    def refresh_sections(self, program, term, cur=None):
         from scheduling import services
         top = max(program.courses.values_list('year_level', flat=True), default=4)
+        if cur and not cur['old']:
+            # a new program only has the batches that entered since it opened
+            top = min(top, max(0, int(term.school_year[:4]) - cur['effective_year'] + 1))
         added = []
         for year in range(1, top + 1):
             if not Section.objects.filter(program=program, term=term, year_level=year).exists():

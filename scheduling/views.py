@@ -296,9 +296,39 @@ def course_list(request):
                 return redirect(request.get_full_path())
             except IntegrityError:
                 form.add_error('code', 'This course already exists in this curriculum.')
+    prospectus = _prospectus(courses) if cur != 'all' else None
+    shown = next((k for k in curricula if str(k['year']) == cur), None)
     return render(request, 'app/course_list.html', {'courses': courses, 'form': form, 'year': year, 'sem': sem,
-                                                    'curricula': curricula, 'cur': cur,
+                                                    'curricula': curricula, 'cur': cur, 'prospectus': prospectus,
+                                                    'shown_curriculum': shown,
                                                     'teachers': services.course_instructors(program, request.term)})
+
+
+YEAR_WORDS = {1: 'First Year', 2: 'Second Year', 3: 'Third Year', 4: 'Fourth Year', 5: 'Fifth Year', 6: 'Sixth Year'}
+SEM_WORDS = {'1st': 'First Semester', '2nd': 'Second Semester', 'summer': 'Summer'}
+
+
+def _prospectus(courses):
+    """Courses laid out like the printed prospectus: years, then semesters with sub-totals, then a grand total."""
+    from decimal import Decimal
+    zero = Decimal(0)
+    years, grand = [], {'lec': zero, 'lab': zero, 'units': zero}
+    order = {'1st': 0, '2nd': 1, 'summer': 2}
+    for c in sorted(courses, key=lambda c: (c.year_level, order.get(c.semester, 3), c.sort_order or 999, c.code)):
+        if not years or years[-1]['year'] != c.year_level:
+            years.append({'year': c.year_level, 'label': YEAR_WORDS.get(c.year_level, f'Year {c.year_level}'),
+                          'sems': []})
+        sems = years[-1]['sems']
+        if not sems or sems[-1]['sem'] != c.semester:
+            sems.append({'sem': c.semester, 'label': SEM_WORDS.get(c.semester, c.semester),
+                         'rows': [], 'lec': zero, 'lab': zero, 'units': zero})
+        block = sems[-1]
+        block['rows'].append(c)
+        for t in (block, grand):
+            t['lec'] += c.lec_units or zero
+            t['lab'] += c.lab_units or zero
+            t['units'] += c.units
+    return {'years': years, 'grand': grand} if years else None
 
 
 def _curricula(program, term):
@@ -1121,8 +1151,10 @@ def manage(request):
         if c:
             program_form = ProgramForm(prefix='p', initial={'college': c.pk})
     colleges = College.objects.prefetch_related(
-        Prefetch('programs', queryset=Program.objects.annotate(
-            n_courses=Count('courses', distinct=True), n_faculty=Count('faculty', distinct=True))))
+        Prefetch('programs', queryset=Program.objects.filter(is_faculty_group=False).annotate(
+            n_courses=Count('courses', distinct=True), n_faculty=Count('faculty', distinct=True))),
+        Prefetch('programs', to_attr='faculty_groups', queryset=Program.objects.filter(is_faculty_group=True).annotate(
+            n_faculty=Count('faculty', distinct=True))))
     users = User.objects.select_related('program', 'college').order_by('role', 'college__code', 'program__code', 'username')
     # Program search data: programs already in the system, plus suggestions that are not added yet.
     from academics import catalog

@@ -779,3 +779,34 @@ class LoadCurriculumCommandTests(Base):
         y2 = Section.objects.get(program=self.p, term=term, year_level=2)
         self.assertIn('CpE 101', y1.offerings.values_list('course__code', flat=True))
         self.assertIn('CpE 164', y2.offerings.values_list('course__code', flat=True))
+
+
+class FacultyGroupTests(Base):
+    def test_ge_groups_are_left_out_of_program_lists(self):
+        ge = Program.objects.create(code='GE-MATH', name='GE Faculty - Mathematics', college=self.cas,
+                                    is_faculty_group=True)
+        bsmath = Program.objects.create(code='BSMATH', name='BS Mathematics', college=self.cas)
+        admin = User.objects.create_user('adm', password='x', role='admin')
+        dean = User.objects.create_user('casdean', password='x', role='dean', college=self.cas)
+        coordinator = User.objects.create_user('gecoord', password='x', role='chair', program=ge, college=self.cas)
+        self.assertNotIn(ge, services.viewable_programs(admin))
+        self.assertEqual(list(services.viewable_programs(dean)), [bsmath])
+        self.assertEqual(list(services.viewable_programs(coordinator)), [ge])  # the coordinator still has theirs
+        cas = next(x for x in services.college_overview(self.term) if x['college'] == self.cas)
+        self.assertEqual(cas['n_programs'], 1)
+        self.client.force_login(admin)
+        page = self.client.get('/manage/').content.decode()
+        self.assertIn('Faculty groups (not degree programs)', page)
+
+    def test_new_programs_new_colleges_and_mixed_case_codes(self):
+        from django.core.management import call_command
+        Program.objects.create(code='BHUMS', name='old', college=self.cas)
+        call_command('load_curriculum', 'bhumserv', 'mie-ft', '--sections', '2026-2027:1st', stdout=io.StringIO())
+        hums = Program.objects.get(code='BHumServ')  # renamed, keeps the same record
+        self.assertEqual(hums.courses.count(), 49)
+        mie = Program.objects.get(code='MIE-FT')
+        self.assertEqual(mie.college.code, 'GS')
+        term = Term.objects.get(school_year='2026-2027', semester='1st')
+        # new-only programs: only the batches that entered since the curriculum started
+        self.assertEqual(sorted(Section.objects.filter(program=hums, term=term).values_list('year_level', flat=True)), [1])
+        self.assertEqual(sorted(Section.objects.filter(program=mie, term=term).values_list('year_level', flat=True)), [1, 2])

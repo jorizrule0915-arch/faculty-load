@@ -40,7 +40,7 @@ PROGRAMS = [
     ('CTE', 'BPED', 'Bachelor of Physical Education', 'BPED', 'pe physical education educ'),
     ('CTE', 'BECED', 'Bachelor of Early Childhood Education', 'BECED', 'early childhood preschool educ'),
     # College of Business and Technology
-    ('CBT', 'BSA', 'Bachelor of Science in Accountancy', 'BSA', 'accountancy accounting cpa'),
+    ('CBT', 'BSACC', 'Bachelor of Science in Accountancy', 'ACC', 'accountancy accounting cpa bsa'),
     ('CBT', 'BSBA-MM', 'Bachelor of Science in Business Administration major in Marketing Management', 'BAMM', 'business admin marketing bsba'),
     ('CBT', 'BSBA-FM', 'Bachelor of Science in Business Administration major in Financial Management', 'BAFM', 'business admin finance financial bsba'),
     ('CBT', 'BSBA-HRM', 'Bachelor of Science in Business Administration major in Human Resource Management', 'BAHRM', 'business admin human resource hr bsba'),
@@ -57,13 +57,32 @@ PROGRAMS = [
     # College of Arts and Sciences
     ('CAS', 'BSMATH', 'Bachelor of Science in Mathematics', 'MATH', 'math mathematics'),
     ('CAS', 'BSBIO', 'Bachelor of Science in Biology', 'BIO', 'biology bio'),
-    ('CAS', 'BSMB', 'Bachelor of Science in Marine Biology', 'MB', 'marine biology'),
     ('CAS', 'BSES', 'Bachelor of Science in Environmental Science', 'ES', 'environmental science envi'),
     ('CAS', 'BSCHEM', 'Bachelor of Science in Chemistry', 'CHEM', 'chemistry chem'),
     ('CAS', 'BSPSYCH', 'Bachelor of Science in Psychology', 'PSYCH', 'psychology psych'),
-    ('CAS', 'ABENG', 'Bachelor of Arts in English Language', 'ABENG', 'english language ab arts'),
+    ('CAS', 'ABEL', 'Bachelor of Arts in English Language', 'ABEL', 'english language ab arts abeng'),
     ('CAS', 'ABPOLSCI', 'Bachelor of Arts in Political Science', 'POLSCI', 'political science polsci ab arts'),
     ('CAS', 'BSSW', 'Bachelor of Science in Social Work', 'SW', 'social work sw'),
+    # College of Agri-fisheries and Allied Sciences
+    ('CAAS', 'BSA', 'Bachelor of Science in Agriculture', 'AGRI', 'agriculture agri'),
+    ('CAAS', 'BSFI', 'Bachelor of Science in Fisheries', 'FI', 'fisheries fish bsfi'),
+    ('CAAS', 'BSAF', 'Bachelor of Science in Agroforestry', 'AF', 'agroforestry forestry'),
+    ('CAAS', 'BSMB', 'Bachelor of Science in Marine Biology', 'MB', 'marine biology'),
+    ('CAAS', 'BAT', 'Bachelor of Agricultural Technology', 'BAT', 'agricultural technology agri tech'),
+    # Graduate School
+    ('GS', 'PhD-TEM', 'Doctor of Philosophy in Technology Education and Management', 'PHDTEM', 'phd doctorate technology education management graduate'),
+    ('GS', 'MAED-ENG', 'Master of Arts in Education major in English', 'MAENG', 'maed masters english graduate'),
+    ('GS', 'MAED-FIL', 'Master of Arts in Education major in Filipino', 'MAFIL', 'maed masters filipino graduate'),
+    ('GS', 'MAED-GENSCI', 'Master of Arts in Education major in General Science', 'MAGSCI', 'maed masters science graduate'),
+    ('GS', 'MAME', 'Master of Arts in Mathematics Education', 'MAME', 'masters mathematics math education graduate'),
+    ('GS', 'MIE-AT', 'Master in Industrial Education major in Automotive Technology', 'MIEAT', 'mie masters industrial automotive graduate'),
+    ('GS', 'MIE-ELT', 'Master in Industrial Education major in Electrical Technology', 'MIEELT', 'mie masters industrial electrical graduate'),
+    ('GS', 'MIE-ELX', 'Master in Industrial Education major in Electronics Technology', 'MIEELX', 'mie masters industrial electronics graduate'),
+    ('GS', 'MIE-ADT', 'Master in Industrial Education major in Architectural Drafting Technology', 'MIEADT', 'mie masters industrial drafting graduate'),
+    ('GS', 'MIE-MT', 'Master in Industrial Education major in Mechanical Technology', 'MIEMT', 'mie masters industrial mechanical graduate'),
+    ('GS', 'MIE-FT', 'Master in Industrial Education major in Food Technology', 'MIEFT', 'mie masters industrial food graduate'),
+    ('GS', 'MIE-IA', 'Master in Industrial Education major in Industrial Arts', 'MIEIA', 'mie masters industrial arts graduate'),
+    ('GS', 'MIT', 'Master in Information Technology', 'MIT', 'masters information technology it graduate'),
 ]
 
 

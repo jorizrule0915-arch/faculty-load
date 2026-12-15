@@ -37,6 +37,10 @@ class Program(models.Model):
     section_prefix = models.CharField(
         max_length=10, blank=True,
         help_text='Prefix used in section codes, e.g. "IT" gives IT1A. Defaults to the code without "BS".')
+    is_faculty_group = models.BooleanField(
+        default=False, db_default=False,
+        help_text='A teaching group, not a degree program (e.g. the CAS GE faculty). It holds teachers and can '
+                  'take requests, but has no students or sections and is left out of program lists and counts.')
 
     class Meta:
         ordering = ['college__code', 'code']
@@ -175,6 +179,8 @@ class Course(models.Model):
     nf_code = models.CharField(max_length=20, blank=True, help_text='NF code printed beside the title, e.g. 542202')
     year_level = models.PositiveSmallIntegerField()
     semester = models.CharField(max_length=10, choices=SEMESTER_CHOICES)
+    sort_order = models.PositiveSmallIntegerField(
+        default=0, db_default=0, help_text='Position within its semester, as printed in the prospectus (0 = sort by code).')
     lec_units = models.DecimalField(max_digits=4, decimal_places=1, default=0)
     lab_units = models.DecimalField(max_digits=4, decimal_places=1, default=0)
     lec_hours = models.DecimalField(max_digits=4, decimal_places=1, default=0, help_text='Lecture contact hours per week')
@@ -190,7 +196,7 @@ class Course(models.Model):
                   'faculty teach it. Classes of this subject become requests to that college every semester.')
 
     class Meta:
-        ordering = ['program__code', 'year_level', 'semester', 'code']
+        ordering = ['program__code', 'year_level', 'semester', 'sort_order', 'code']
         constraints = [
             models.UniqueConstraint(fields=['program', 'curriculum', 'code'], name='uq_course_per_curriculum'),
         ]

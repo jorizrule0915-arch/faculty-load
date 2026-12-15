@@ -24,10 +24,11 @@ def visible_program_ids(user):
 
 
 def viewable_programs(user):
+    degree = Program.objects.filter(is_faculty_group=False).select_related('college')
     if user.is_system_admin:
-        return Program.objects.select_related('college')
+        return degree
     if user.is_dean and user.college_id:
-        return Program.objects.filter(college_id=user.college_id).select_related('college')
+        return degree.filter(college_id=user.college_id)
     if user.is_chair and user.program_id:
         return Program.objects.filter(pk=user.program_id).select_related('college')
     return Program.objects.none()
@@ -441,7 +442,7 @@ def college_overview(term):
     from academics.models import College
     out = []
     for c in College.objects.prefetch_related('programs'):
-        cards = [program_card(p, term) for p in c.programs.all()]
+        cards = [program_card(p, term) for p in c.programs.all() if not p.is_faculty_group]
         total = sum(x['total'] for x in cards)
         scheduled = sum(x['scheduled'] for x in cards)
         out.append({
