@@ -45,8 +45,8 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, programs, sections, dry_run, **kw):
-        self.cas = College.objects.filter(code='CAS').first()
         self.rename_programs()
+        self.cas = College.objects.filter(code='CAS').first()
         known = {c.upper(): c for c in curricula.CURRICULA}  # codes may be mixed case, e.g. BHumServ
         for c in programs:
             if c.upper() not in known:
@@ -83,6 +83,21 @@ class Command(BaseCommand):
             if c and not Program.objects.filter(code__iexact=new).exists():
                 Program.objects.create(code=new, name=name, college=c, section_prefix=curricula.PREFIX.get(new, ''))
                 self.stdout.write(f'Added program {new}')
+        # Fresh installation: create any other curriculum program (and its college) from the catalog.
+        from academics import catalog
+        listed = {p[1].upper(): p for p in catalog.PROGRAMS}
+        for code in curricula.CURRICULA:
+            entry = listed.get(code.upper())
+            if not entry or Program.objects.filter(code__iexact=code).exists():
+                continue
+            ccode, _, name, prefix, _ = entry
+            college = College.objects.filter(code__iexact=ccode).first()
+            if college is None:
+                college = College.objects.create(code=ccode, name=catalog.COLLEGES.get(ccode, ccode))
+                self.stdout.write(f'Added college {ccode}')
+            Program.objects.create(code=code, name=name, college=college,
+                                   section_prefix=curricula.PREFIX.get(code, prefix))
+            self.stdout.write(f'Added program {code}')
 
     def term(self, spec):
         try:

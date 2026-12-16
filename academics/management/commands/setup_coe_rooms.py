@@ -31,10 +31,13 @@ class Command(BaseCommand):
         coe = College.objects.filter(code='COE').first()
         if not coe:
             raise CommandError('College COE does not exist.')
-        eb = Building.objects.filter(code='EB').first()
-        if not eb:
-            raise CommandError('Building EB does not exist.')
         log = []
+        eb = Building.objects.filter(code='EB').first()
+        if not eb and not dry_run:  # fresh installation
+            eb = Building.objects.create(code='EB', name='Engineering Building', college=coe)
+            log.append('+ building EB (Engineering Building)')
+        if not eb:
+            raise CommandError('Building EB does not exist (run without --dry-run to create it).')
         with transaction.atomic():
             programs = {}
             for code in PRIORITY:

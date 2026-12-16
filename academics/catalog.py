@@ -8,6 +8,18 @@ Each entry: college code, program code (unique, max 20 chars), full name, sectio
 in section codes such as CE1A), and extra search words (nicknames, abbreviations).
 """
 
+# College names, used when a fresh installation creates a college (python manage.py load_curriculum).
+COLLEGES = {
+    'COE': 'College of Engineering',
+    'CCIS': 'College of Computing and Information Sciences',
+    'CTE': 'College of Teacher Education',
+    'CBT': 'College of Business and Technology',
+    'CAS': 'College of Arts and Sciences',
+    'CAAS': 'College of Agri-fisheries and Allied Sciences',
+    'COT': 'College of Technology',
+    'GS': 'Graduate School',
+}
+
 PROGRAMS = [
     # College of Engineering
     ('COE', 'BSCE', 'Bachelor of Science in Civil Engineering', 'CE', 'civil ce'),
